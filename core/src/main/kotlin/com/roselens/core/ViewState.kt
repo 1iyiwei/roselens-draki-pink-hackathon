@@ -1,11 +1,11 @@
 package com.roselens.core
 
 /** Camera-view modes. The shader code is the value the GPU side switches on. */
-enum class ViewMode(val shaderCode: Int) {
-    NORMAL(0),
-    SIMULATION(1),
-    CORRECTION(2),
-    COMPARISON(3),
+enum class ViewMode(val shaderCode: Int, val tag: String) {
+    NORMAL(0, "normal"),
+    SIMULATION(1, "simulation"),
+    CORRECTION(2, "correction"),
+    COMPARISON(3, "comparison"),
 }
 
 /**
@@ -30,6 +30,10 @@ data class CorrectionSettings(
         val DEFAULT = CorrectionSettings()
     }
 }
+
+/** Name of whichever condition is currently selected. */
+val ViewState.conditionLabel: String
+    get() = focus?.label ?: deficiency.label
 
 /** Plain-language description of whichever condition is currently selected. */
 val ViewState.conditionDescription: String

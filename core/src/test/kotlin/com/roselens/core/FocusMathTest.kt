@@ -22,6 +22,13 @@ class FocusMathTest {
     }
 
     @Test
+    fun `blur strength is ordered myopia then hyperopia then presbyopia`() {
+        fun r(d: FocusDeficiency) = FocusMath.blurRadiusPx(1080.0, d, 0.5)
+        assertTrue(r(FocusDeficiency.MYOPIA) > r(FocusDeficiency.HYPEROPIA))
+        assertTrue(r(FocusDeficiency.HYPEROPIA) > r(FocusDeficiency.PRESBYOPIA))
+    }
+
+    @Test
     fun `sharpen radius is smaller than the weakest simulated blur`() {
         val sharpen = FocusMath.sharpenRadiusPx(1080.0)
         assertTrue(sharpen < FocusMath.blurRadiusPx(1080.0, FocusDeficiency.PRESBYOPIA, 0.5))

@@ -17,6 +17,11 @@ enum class FocusDeficiency(
         "Nearsighted. Faraway things look blurry while close things stay sharp. Shown here as a soft blur over the whole view.",
         0.030,
     ),
+    HYPEROPIA(
+        "Hyperopia",
+        "Farsighted. Close-up things look blurry and can strain the eyes, while distant things stay fairly clear. Shown here as a medium blur over the whole view.",
+        0.022,
+    ),
     PRESBYOPIA(
         "Presbyopia",
         "Age-related. Close-up things like text and phones go soft, and fine detail is lost. Shown here as a lighter blur over the whole view.",
