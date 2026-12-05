@@ -150,6 +150,10 @@ frames through the same offscreen path photos use (`PhotoWriter.renderToBitmap`)
   Hyperopia must be much blurrier at the bottom than at the top; presbyopia must blur
   only the bottom; myopia only the top; severity 0 must not blur; and the unsharp
   correction must make a softened frame sharper.
+- **Combined:** with a colour and a focus condition both on, a solid swatch must match
+  the colour condition alone (blur and sharpening leave flat colour unchanged), the
+  checkerboard must keep the focus condition's near/far profile, and a fine red/blue
+  pattern must match blur-then-recolour, not recolour-then-blur.
 
 Run it with the phone attached:
 
@@ -172,9 +176,26 @@ In Simulate, Correct and Compare, the controls layer gets the same shader as the
 shows as the simulated viewer would see it (deuteranopia turns it blue-lavender,
 monochromacy turns it gray). In Compare, the divider splits the interface too. The
 shader un-premultiplies the translucent layer, transforms the colour, and
-re-premultiplies, so transparency is preserved. Focus conditions leave the interface
-colours and sharpness alone, because blurring the controls would make the app
-unusable.
+re-premultiplies, so transparency is preserved. Focus conditions are not applied to
+the interface layer, because blurring the controls would make the app unusable; when
+a colour condition is combined with a focus condition, the interface still gets the
+colour change.
+
+## Combining colour and focus
+
+A colour condition and a focus condition are independent: the panel allows one from
+each group, either, or neither (tapping a selected chip clears it). The shader applies
+them in the order light meets the eye:
+
+```
+simulate(x) = colour( blur(x) )                 # optics first, then the retina
+correct(x)  = adjust( colourCorrect( sharpen(x) ) )
+```
+
+The order matters at fine detail: blurring red and blue cells to purple and then
+simulating gives a different result from simulating each cell and then blurring. Flat
+areas are unaffected by blur, so there the result equals the colour condition alone.
+Captured files name both conditions, e.g. `..._simulation_deuteranopia_hyperopia.jpg`.
 
 ## Focus (myopia, hyperopia, presbyopia)
 
