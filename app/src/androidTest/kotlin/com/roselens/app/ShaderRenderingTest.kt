@@ -124,8 +124,9 @@ class ShaderRenderingTest {
         return top to bottom
     }
 
+    /** Focus condition only (no colour condition), so these tests isolate the blur. */
     private fun focusState(f: FocusDeficiency, severity: Double = 1.0) =
-        ViewState(mode = ViewMode.SIMULATION, focus = f, focusSeverity = severity)
+        ViewState(mode = ViewMode.SIMULATION, deficiency = null, focus = f, focusSeverity = severity)
 
     @Test
     fun unblurredCheckerboardIsSharpEverywhere() {
@@ -169,8 +170,92 @@ class ShaderRenderingTest {
         // A softly blurred version of the checkerboard, as the camera might deliver.
         val soft = render(checkerboard(), focusState(FocusDeficiency.PRESBYOPIA, 0.3))
         val before = bands(soft).second
-        val corrected = render(soft, ViewState(mode = ViewMode.CORRECTION, focus = FocusDeficiency.PRESBYOPIA))
+        val corrected = render(soft, ViewState(mode = ViewMode.CORRECTION, deficiency = null, focus = FocusDeficiency.PRESBYOPIA))
         val after = bands(corrected).second
         assertTrue("before=$before after=$after", after > before)
     }
+
+    // ---- Colour and focus together -------------------------------------------
+
+    @Test
+    fun combinedSimulationAppliesTheColorMatrixWhileFocusIsActive() {
+        // A solid colour is unchanged by blur, so with both conditions on the result must
+        // equal the colour condition alone: the colour stage still runs after the blur.
+        val d = VisionDeficiency.PROTAN
+        val state = ViewState(
+            mode = ViewMode.SIMULATION, deficiency = d, colorSeverity = 0.7,
+            focus = FocusDeficiency.HYPEROPIA, focusSeverity = 1.0,
+        )
+        assertMatches(render(swatchFrame(), state), { VisionMath.simulate(it, d, 0.7) }, "combined simulate")
+    }
+
+    @Test
+    fun combinedCorrectionAppliesTheColorMatrixWhileFocusIsActive() {
+        // Unsharp masking leaves a solid colour untouched, so combined correction must equal
+        // colour correction alone.
+        val d = VisionDeficiency.DEUTAN
+        val settings = CorrectionSettings(contrast = 1.1, strength = 0.9)
+        val state = ViewState(
+            mode = ViewMode.CORRECTION, deficiency = d, colorSeverity = 0.8,
+            focus = FocusDeficiency.MYOPIA, settings = settings,
+        )
+        assertMatches(render(swatchFrame(), state), { VisionMath.correct(it, d, 0.8, settings) }, "combined correct")
+    }
+
+    @Test
+    fun combinedSimulationStillBlursByDepth() {
+        // Black and white are neutral, so the colour stage leaves them alone and the
+        // sharpness profile must match the focus condition alone.
+        val focusOnly = bands(render(checkerboard(), focusState(FocusDeficiency.HYPEROPIA)))
+        val combined = bands(
+            render(
+                checkerboard(),
+                ViewState(
+                    mode = ViewMode.SIMULATION, deficiency = VisionDeficiency.TRITAN,
+                    focus = FocusDeficiency.HYPEROPIA, focusSeverity = 1.0,
+                ),
+            ),
+        )
+        assertEquals(focusOnly.first, combined.first, 3.0)
+        assertEquals(focusOnly.second, combined.second, 3.0)
+        assertTrue("near should still be blurrier", combined.first > combined.second * 2)
+    }
+
+    @Test
+    fun blurHappensBeforeTheColorMatrix() {
+        // Alternating pure red and pure blue cells. Blurred to their average (a purple)
+        // and then simulated, the result must differ from simulating each cell and then
+        // averaging, because the colour matrix is applied after the blur, not before.
+        // The bottom band is near and so is blurred hardest by hyperopia.
+        val d = VisionDeficiency.PROTAN
+        val w = 240; val h = 480; val cell = 3
+        val frame = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        for (y in 0 until h) for (x in 0 until w) {
+            frame.setPixel(x, y, if (((x / cell) + (y / cell)) % 2 == 0) Color.RED else Color.BLUE)
+        }
+        val out = render(
+            frame,
+            ViewState(mode = ViewMode.SIMULATION, deficiency = d, focus = FocusDeficiency.HYPEROPIA, focusSeverity = 1.0),
+        )
+        // Average colour over a patch in the bottom band.
+        var r = 0.0; var g = 0.0; var b = 0.0; var n = 0
+        for (y in (h * 0.9).toInt() until (h * 0.97).toInt()) for (x in 40 until 200) {
+            val px = out.getPixel(x, y); r += Color.red(px); g += Color.green(px); b += Color.blue(px); n++
+        }
+        val got = Rgb(r / n / 255, g / n / 255, b / n / 255)
+
+        val purple = Rgb(0.5, 0.0, 0.5) // blur of red and blue cells, in encoded values
+        val blurThenSimulate = VisionMath.simulate(purple, d)
+        val red = VisionMath.simulate(Rgb(1.0, 0.0, 0.0), d)
+        val blue = VisionMath.simulate(Rgb(0.0, 0.0, 1.0), d)
+        val simulateThenBlur = Rgb((red.r + blue.r) / 2, (red.g + blue.g) / 2, (red.b + blue.b) / 2)
+
+        fun dist(a: Rgb, b: Rgb) = abs(a.r - b.r) + abs(a.g - b.g) + abs(a.b - b.b)
+        assertTrue(
+            "got=$got blur-then-simulate=$blurThenSimulate simulate-then-blur=$simulateThenBlur",
+            dist(got, blurThenSimulate) < dist(got, simulateThenBlur),
+        )
+        assertTrue("orders must differ for this test to mean anything", dist(blurThenSimulate, simulateThenBlur) > 0.05)
+    }
 }
+

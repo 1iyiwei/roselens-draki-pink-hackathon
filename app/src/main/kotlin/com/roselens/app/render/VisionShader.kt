@@ -3,6 +3,7 @@ package com.roselens.app.render
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import com.roselens.core.FocusMath
+import com.roselens.core.Mat3
 import com.roselens.core.ViewMode
 import com.roselens.core.ViewState
 import com.roselens.core.VisionMath
@@ -25,6 +26,7 @@ object VisionShader {
         uniform float split;
         uniform float2 size;
         uniform int uiLayer;
+        uniform int colorActive;
         uniform int focusActive;
         uniform float nearBlurPx;
         uniform float farBlurPx;
@@ -78,19 +80,37 @@ object VisionShader {
             return smoothstep(${FocusMath.NEAR_UNTIL}, ${FocusMath.FAR_FROM}, heightFromBottom);
         }
 
-        float3 simulate(float2 coord, float3 src) {
-            if (focusActive == 1) {
-                return blurAt(coord, mix(nearBlurPx, farBlurPx, farness(coord.y)));
-            }
-            return toSrgb(simMatrix * toLinear(src));
+        // Spatial effects (blur, sharpen) are skipped on the translucent controls layer,
+        // where they would smear the interface. Colour effects still apply there.
+        bool spatial() {
+            return focusActive == 1 && uiLayer == 0;
         }
 
-        float3 correct(float2 coord, float3 src) {
-            if (focusActive == 1) {
-                float3 soft = blurAt(coord, sharpenRadius);
-                return adjust(clamp(src + sharpenAmount * (src - soft), 0.0, 1.0));
+        // What the viewer sees: light is blurred by the optics first, then recoloured by
+        // the retina. Either stage may be off.
+        float3 simulate(float2 coord, float3 src) {
+            float3 c = src;
+            if (spatial()) {
+                c = blurAt(coord, mix(nearBlurPx, farBlurPx, farness(coord.y)));
             }
-            return adjust(toSrgb(corrMatrix * toLinear(src)));
+            if (colorActive == 1) {
+                c = toSrgb(simMatrix * toLinear(c));
+            }
+            return c;
+        }
+
+        // Pre-compensation for the viewer: sharpen first, then shift the colours they
+        // cannot tell apart, then the user's contrast, brightness and saturation.
+        float3 correct(float2 coord, float3 src) {
+            float3 c = src;
+            if (spatial()) {
+                float3 soft = blurAt(coord, sharpenRadius);
+                c = clamp(src + sharpenAmount * (src - soft), 0.0, 1.0);
+            }
+            if (colorActive == 1) {
+                c = toSrgb(corrMatrix * toLinear(c));
+            }
+            return adjust(c);
         }
 
         half4 main(float2 coord) {
@@ -98,8 +118,7 @@ object VisionShader {
             // The UI layer is premultiplied and partly transparent; the camera is opaque.
             float a = float(px.a);
             float3 src = a > 0.0 ? float3(px.rgb) / a : float3(0.0);
-            // Only colours change on the UI layer; blurring the controls would make them unusable.
-            if (mode == 0 || (uiLayer == 1 && focusActive == 1)) {
+            if (mode == 0) {
                 return px;
             }
             bool wantSimulated = mode == 1 || (mode == 3 && coord.x < split * size.x);
@@ -126,13 +145,15 @@ object VisionShader {
         val s = state.settings
         shader.setIntUniform("mode", state.mode.shaderCode)
         shader.setIntUniform("uiLayer", if (uiLayer) 1 else 0)
+        val deficiency = state.deficiency
+        shader.setIntUniform("colorActive", if (deficiency != null) 1 else 0)
         shader.setFloatUniform(
             "simMatrix",
-            state.deficiency.simulation(state.colorSeverity).toColumnMajorFloats(),
+            (deficiency?.simulation(state.colorSeverity) ?: Mat3.IDENTITY).toColumnMajorFloats(),
         )
         shader.setFloatUniform(
             "corrMatrix",
-            VisionMath.correctionMatrix(state.deficiency, state.colorSeverity, s.strength)
+            (deficiency?.let { VisionMath.correctionMatrix(it, state.colorSeverity, s.strength) } ?: Mat3.IDENTITY)
                 .toColumnMajorFloats(),
         )
         shader.setFloatUniform("contrast", s.contrast.toFloat())

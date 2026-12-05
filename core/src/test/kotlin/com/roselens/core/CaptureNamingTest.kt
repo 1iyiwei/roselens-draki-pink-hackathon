@@ -36,14 +36,32 @@ class CaptureNamingTest {
     }
 
     @Test
-    fun `focus condition replaces the color deficiency in the name`() {
+    fun `focus only name has no color part`() {
+        val s = ViewState(mode = ViewMode.SIMULATION, deficiency = null, focus = FocusDeficiency.HYPEROPIA)
+        assertEquals(
+            "RoseLens_20261204_171503_simulation_hyperopia.jpg",
+            CaptureNaming.fileName(MediaKind.PHOTO, at, s, utc),
+        )
+    }
+
+    @Test
+    fun `combined conditions are both in the name`() {
         val s = ViewState(
             mode = ViewMode.SIMULATION,
-            deficiency = VisionDeficiency.PROTAN,
+            deficiency = VisionDeficiency.DEUTAN,
             focus = FocusDeficiency.HYPEROPIA,
         )
         assertEquals(
-            "RoseLens_20261204_171503_simulation_hyperopia.jpg",
+            "RoseLens_20261204_171503_simulation_deuteranopia_hyperopia.jpg",
+            CaptureNaming.fileName(MediaKind.PHOTO, at, s, utc),
+        )
+    }
+
+    @Test
+    fun `a mode with no condition has no condition part`() {
+        val s = ViewState(mode = ViewMode.CORRECTION, deficiency = null)
+        assertEquals(
+            "RoseLens_20261204_171503_correction.jpg",
             CaptureNaming.fileName(MediaKind.PHOTO, at, s, utc),
         )
     }

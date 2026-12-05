@@ -165,7 +165,7 @@ private fun CameraScreen() {
     // the simulated (or corrected) view. Colour only: blurring the controls would break them.
     val uiShader = remember { VisionShader.createShader() }
     val uiEffect = remember(viewState, viewSize) {
-        if (viewSize.width == 0 || viewState.mode == ViewMode.NORMAL || viewState.focus != null) {
+        if (viewSize.width == 0 || viewState.mode == ViewMode.NORMAL || viewState.deficiency == null) {
             null
         } else {
             VisionShader.configure(

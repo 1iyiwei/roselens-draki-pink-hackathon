@@ -1,7 +1,7 @@
 package com.roselens.core
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -96,25 +96,35 @@ class FocusMathTest {
 
     @Test
     fun `focus descriptions explain the near and far estimate`() {
-        val s = ViewState(focus = FocusDeficiency.HYPEROPIA)
-        assertTrue(s.conditionDescription.contains(NEAR_FAR_NOTE))
-        assertTrue(!ViewState().conditionDescription.contains(NEAR_FAR_NOTE))
+        assertTrue(ViewState(focus = FocusDeficiency.HYPEROPIA).focusDescription!!.contains(NEAR_FAR_NOTE))
+        assertNull(ViewState().focusDescription)
     }
 
     @Test
-    fun `condition label and description follow the active condition`() {
+    fun `labels and descriptions follow whichever conditions are selected`() {
         val color = ViewState(deficiency = VisionDeficiency.PROTAN, colorSeverity = 0.4)
+        assertEquals("Protanomaly 40%", color.colorLabel)
+        assertEquals(VisionDeficiency.PROTAN.description(0.4), color.colorDescription)
+        assertNull(color.focusLabel)
         assertEquals("Protanomaly 40%", color.conditionLabel)
-        assertEquals(VisionDeficiency.PROTAN.description(0.4), color.conditionDescription)
-        val focus = color.copy(focus = FocusDeficiency.MYOPIA)
-        assertEquals("Myopia", focus.conditionLabel)
-        assertNotEquals(color.conditionDescription, focus.conditionDescription)
+
+        val both = color.copy(focus = FocusDeficiency.MYOPIA)
+        assertEquals("Myopia", both.focusLabel)
+        assertEquals("Protanomaly 40% + Myopia", both.conditionLabel)
+        assertEquals("protanomaly40_myopia", both.conditionTag)
+        assertTrue(both.hasCondition)
     }
 
     @Test
-    fun `active severity follows the active condition`() {
-        val s = ViewState(colorSeverity = 0.7, focusSeverity = 0.2)
-        assertEquals(0.7, s.activeSeverity, 0.0)
-        assertEquals(0.2, s.copy(focus = FocusDeficiency.MYOPIA).activeSeverity, 0.0)
+    fun `either group can be switched off independently`() {
+        val focusOnly = ViewState(deficiency = null, focus = FocusDeficiency.PRESBYOPIA)
+        assertNull(focusOnly.colorLabel)
+        assertEquals("Presbyopia", focusOnly.conditionLabel)
+        assertEquals("presbyopia", focusOnly.conditionTag)
+
+        val none = ViewState(deficiency = null)
+        assertEquals("No condition selected", none.conditionLabel)
+        assertEquals("", none.conditionTag)
+        assertTrue(!none.hasCondition)
     }
 }

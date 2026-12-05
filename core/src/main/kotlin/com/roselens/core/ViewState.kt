@@ -39,33 +39,50 @@ data class CorrectionSettings(
 const val NEAR_FAR_NOTE =
     "The camera has no depth sensor, so near and far are estimated from position: the bottom of the view counts as near, the top as far."
 
-/** Name of whichever condition is currently selected, e.g. "Deuteranomaly 60%". */
+/** "Deuteranomaly 60%", or null when no color condition is selected. */
+val ViewState.colorLabel: String?
+    get() = deficiency?.displayName(colorSeverity)
+
+/** "Hyperopia", or null when no focus condition is selected. */
+val ViewState.focusLabel: String?
+    get() = focus?.label
+
+/** Plain-language description of the selected color condition, if any. */
+val ViewState.colorDescription: String?
+    get() = deficiency?.description(colorSeverity)
+
+/** Plain-language description of the selected focus condition, if any, with the near/far caveat. */
+val ViewState.focusDescription: String?
+    get() = focus?.let { "${it.description} $NEAR_FAR_NOTE" }
+
+/** True when at least one condition is selected. */
+val ViewState.hasCondition: Boolean
+    get() = deficiency != null || focus != null
+
+/** Every selected condition, e.g. "Deuteranomaly 60% + Hyperopia". */
 val ViewState.conditionLabel: String
-    get() = focus?.label ?: deficiency.displayName(colorSeverity)
+    get() = listOfNotNull(colorLabel, focusLabel).joinToString(" + ").ifEmpty { "No condition selected" }
 
-/** File-name-safe tag of the selected condition. */
+/** File-name-safe tag of the selected conditions, e.g. "deuteranomaly60_hyperopia"; empty if none. */
 val ViewState.conditionTag: String
-    get() = focus?.label?.lowercase() ?: deficiency.tag(colorSeverity)
-
-/** Plain-language description of whichever condition is currently selected. */
-val ViewState.conditionDescription: String
-    get() = focus?.let { "${it.description} $NEAR_FAR_NOTE" } ?: deficiency.description(colorSeverity)
-
-/** The severity the on-screen slider currently controls. */
-val ViewState.activeSeverity: Double
-    get() = if (focus != null) focusSeverity else colorSeverity
+    get() = listOfNotNull(deficiency?.tag(colorSeverity), focus?.label?.lowercase()).joinToString("_")
 
 /**
  * Everything the camera view needs to render one frame.
+ *
+ * A colour condition and a focus condition are independent and can be combined: the
+ * simulation blurs first (optics) and then recolours (retina). Either can be null.
+ *
  * [splitPosition] is the comparison divider, 0 = far left, 1 = far right.
  * [colorSeverity] 1.0 is the complete form (e.g. deuteranopia), lower values the
  * partial form (deuteranomaly). [focusSeverity] scales the focus blur.
  */
 data class ViewState(
     val mode: ViewMode = ViewMode.NORMAL,
-    val deficiency: VisionDeficiency = VisionDeficiency.DEUTAN,
+    /** Colour vision condition, or null for normal colour vision. */
+    val deficiency: VisionDeficiency? = VisionDeficiency.DEUTAN,
     val colorSeverity: Double = 1.0,
-    /** When non-null, a focus condition is shown instead of [deficiency]. */
+    /** Focus condition, or null for normal focus. */
     val focus: FocusDeficiency? = null,
     val focusSeverity: Double = 0.5,
     val settings: CorrectionSettings = CorrectionSettings.DEFAULT,

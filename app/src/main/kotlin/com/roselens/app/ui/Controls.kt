@@ -53,9 +53,11 @@ import com.roselens.core.FocusDeficiency
 import com.roselens.core.ViewMode
 import com.roselens.core.ViewState
 import com.roselens.core.VisionDeficiency
-import com.roselens.core.activeSeverity
-import com.roselens.core.conditionDescription
-import com.roselens.core.conditionLabel
+import com.roselens.core.colorDescription
+import com.roselens.core.colorLabel
+import com.roselens.core.focusDescription
+import com.roselens.core.focusLabel
+import com.roselens.core.hasCondition
 import kotlin.math.roundToInt
 
 /** Filter chip in the brand style: pink fill and a heavy plum outline when selected. */
@@ -101,17 +103,14 @@ fun ControlPanel(
 ) {
     var showAdjust by rememberSaveable { mutableStateOf(false) }
 
-    val isFocus = state.focus != null
     val hasCorrection = state.mode == ViewMode.CORRECTION || state.mode == ViewMode.COMPARISON
-
-    // Color severity changes both the simulation and the correction. Focus severity
-    // only changes the blur, which only Simulate and Compare show.
-    val hasSeveritySlider = state.mode != ViewMode.NORMAL && if (isFocus) {
-        state.mode == ViewMode.SIMULATION || state.mode == ViewMode.COMPARISON
-    } else {
-        state.deficiency.supportsSeverity
-    }
     val adjustable = hasCorrection
+
+    // Colour severity changes both the simulation and the correction. Focus severity
+    // only changes the blur, which only Simulate and Compare show.
+    val colorHasSeverity = state.deficiency?.supportsSeverity == true
+    val focusHasSeverity = state.focus != null &&
+        (state.mode == ViewMode.SIMULATION || state.mode == ViewMode.COMPARISON)
 
     val shape = if (landscape) {
         RoundedCornerShape(topStart = 24.dp)
@@ -148,15 +147,28 @@ fun ControlPanel(
             }
 
             if (state.mode != ViewMode.NORMAL) {
+                // The two groups are independent: pick one from each, either, or neither.
+                // Tapping the selected chip clears that group.
                 RowLabel("Color vision")
                 ChipRow {
                     VisionDeficiency.entries.forEach { d ->
                         PinkChip(
-                            selected = state.focus == null && state.deficiency == d,
-                            onClick = { onChange(state.copy(deficiency = d, focus = null)) },
+                            selected = state.deficiency == d,
+                            onClick = {
+                                onChange(state.copy(deficiency = if (state.deficiency == d) null else d))
+                            },
                             label = d.label,
                         )
                     }
+                }
+                state.colorLabel?.let { name ->
+                    ConditionBlock(
+                        name = name,
+                        description = state.colorDescription.orEmpty(),
+                        sliderLabel = if (colorHasSeverity) "Severity" else null,
+                        sliderValue = state.colorSeverity,
+                        onSlider = { onChange(state.copy(colorSeverity = it)) },
+                    )
                 }
 
                 RowLabel("Focus")
@@ -164,7 +176,7 @@ fun ControlPanel(
                     FocusDeficiency.entries.forEach { f ->
                         PinkChip(
                             selected = state.focus == f,
-                            onClick = { onChange(state.copy(focus = f)) },
+                            onClick = { onChange(state.copy(focus = if (state.focus == f) null else f)) },
                             label = f.label,
                         )
                     }
@@ -176,32 +188,27 @@ fun ControlPanel(
                         )
                     }
                 }
-
-                Text(
-                    text = state.conditionLabel,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (hasSeveritySlider) {
-                    PercentSlider(
-                        label = if (isFocus) "Blur strength" else "Severity",
-                        value = state.activeSeverity,
-                        onValue = {
-                            onChange(
-                                if (isFocus) state.copy(focusSeverity = it) else state.copy(colorSeverity = it),
-                            )
-                        },
+                state.focusLabel?.let { name ->
+                    ConditionBlock(
+                        name = name,
+                        description = state.focusDescription.orEmpty(),
+                        sliderLabel = if (focusHasSeverity) "Blur strength" else null,
+                        sliderValue = state.focusSeverity,
+                        onSlider = { onChange(state.copy(focusSeverity = it)) },
                     )
                 }
-                Text(
-                    text = state.conditionDescription,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
+
+                if (!state.hasCondition) {
+                    Text(
+                        text = "Pick a color vision condition, a focus condition, or both together.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
 
             if (adjustable && showAdjust) {
-                if (!isFocus) {
+                if (state.deficiency != null) {
                     AdjustmentSlider(
                         label = "Correction strength",
                         value = state.settings.strength,
@@ -249,6 +256,30 @@ private fun ChipRow(content: @Composable () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) { content() }
+}
+
+/** A selected condition: its name, an optional severity slider, and a plain-words description. */
+@Composable
+private fun ConditionBlock(
+    name: String,
+    description: String,
+    sliderLabel: String?,
+    sliderValue: Double,
+    onSlider: (Double) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        if (sliderLabel != null) PercentSlider(sliderLabel, sliderValue, onSlider)
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+    }
 }
 
 @Composable

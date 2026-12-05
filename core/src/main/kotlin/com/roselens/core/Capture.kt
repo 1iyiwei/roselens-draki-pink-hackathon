@@ -16,7 +16,8 @@ object CaptureNaming {
     /**
      * File name that says when and how a capture was made, e.g.
      * `RoseLens_20261204_171503_comparison_deuteranopia.jpg`.
-     * Normal mode has no condition, so it is just `..._normal.jpg`.
+     * Normal mode (or no condition selected) has no condition part, so it is just `..._normal.jpg`.
+     * Combined conditions are joined with an underscore, e.g. `..._deuteranopia_hyperopia.jpg`.
      */
     fun fileName(
         kind: MediaKind,
@@ -25,7 +26,8 @@ object CaptureNaming {
         zone: ZoneId = ZoneId.systemDefault(),
     ): String {
         val stamp = STAMP.format(Instant.ofEpochMilli(epochMillis).atZone(zone))
-        val condition = if (state.mode == ViewMode.NORMAL) "" else "_${state.conditionTag}"
+        val tag = state.conditionTag
+        val condition = if (state.mode == ViewMode.NORMAL || tag.isEmpty()) "" else "_$tag"
         return "RoseLens_${stamp}_${state.mode.tag}$condition.${kind.extension}"
     }
 
