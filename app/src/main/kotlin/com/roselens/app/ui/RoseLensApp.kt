@@ -101,10 +101,12 @@ private fun CameraScreen() {
                 )
             }
 
+            val landscape = viewSize.width > viewSize.height
             ControlPanel(
                 state = viewState,
                 onChange = { viewState = it },
-                modifier = Modifier.align(Alignment.BottomCenter),
+                landscape = landscape,
+                modifier = Modifier.align(if (landscape) Alignment.BottomEnd else Alignment.BottomCenter),
             )
         }
     }

@@ -31,6 +31,10 @@ data class CorrectionSettings(
     }
 }
 
+/** Plain-language description of whichever condition is currently selected. */
+val ViewState.conditionDescription: String
+    get() = focus?.description ?: deficiency.description
+
 /**
  * Everything the camera view needs to render one frame.
  * [splitPosition] is the comparison divider, 0 = far left, 1 = far right.
@@ -38,10 +42,15 @@ data class CorrectionSettings(
 data class ViewState(
     val mode: ViewMode = ViewMode.NORMAL,
     val deficiency: VisionDeficiency = VisionDeficiency.DEUTERANOPIA,
+    /** When non-null, a focus condition is shown instead of [deficiency]. */
+    val focus: FocusDeficiency? = null,
+    /** 0..1 strength of the focus blur. Ignored for color deficiencies. */
+    val severity: Double = 0.5,
     val settings: CorrectionSettings = CorrectionSettings.DEFAULT,
     val splitPosition: Double = 0.5,
 ) {
     init {
         require(splitPosition in 0.0..1.0) { "splitPosition $splitPosition outside [0, 1]" }
+        require(severity in 0.0..1.0) { "severity $severity outside [0, 1]" }
     }
 }
