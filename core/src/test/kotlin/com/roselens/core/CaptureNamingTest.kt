@@ -19,7 +19,7 @@ class CaptureNamingTest {
 
     @Test
     fun `color deficiency appears in the name`() {
-        val s = ViewState(mode = ViewMode.COMPARISON, deficiency = VisionDeficiency.DEUTERANOPIA)
+        val s = ViewState(mode = ViewMode.COMPARISON, deficiency = VisionDeficiency.DEUTAN)
         assertEquals(
             "RoseLens_20261204_171503_comparison_deuteranopia.mp4",
             CaptureNaming.fileName(MediaKind.VIDEO, at, s, utc),
@@ -27,10 +27,19 @@ class CaptureNamingTest {
     }
 
     @Test
+    fun `partial severity is part of the name`() {
+        val s = ViewState(mode = ViewMode.CORRECTION, deficiency = VisionDeficiency.DEUTAN, colorSeverity = 0.6)
+        assertEquals(
+            "RoseLens_20261204_171503_correction_deuteranomaly60.jpg",
+            CaptureNaming.fileName(MediaKind.PHOTO, at, s, utc),
+        )
+    }
+
+    @Test
     fun `focus condition replaces the color deficiency in the name`() {
         val s = ViewState(
             mode = ViewMode.SIMULATION,
-            deficiency = VisionDeficiency.PROTANOPIA,
+            deficiency = VisionDeficiency.PROTAN,
             focus = FocusDeficiency.HYPEROPIA,
         )
         assertEquals(

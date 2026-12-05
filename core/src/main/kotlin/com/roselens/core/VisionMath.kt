@@ -3,23 +3,12 @@ package com.roselens.core
 import kotlin.math.pow
 
 /**
- * CPU reference for the camera-view pipeline. The AGSL shader in the app mirrors
- * these steps per pixel, so changes here must be reflected there.
+ * CPU reference for the colour pipeline. The AGSL shader in the app mirrors these
+ * steps per pixel, so changes here must be reflected there. See docs/algorithms.md.
  *
  * Pipeline: sRGB -> linear -> (simulate | daltonize) -> sRGB -> adjust.
  */
 object VisionMath {
-
-    /**
-     * Daltonization transfer: how much of the color error (original minus simulated)
-     * is pushed into the channels the viewer can still perceive. Standard
-     * error-redistribution matrix (Fidaner et al. style).
-     */
-    private val ERROR_TO_VISIBLE = Mat3.of(
-        0.0, 0.0, 0.0,
-        0.7, 1.0, 0.0,
-        0.7, 0.0, 1.0,
-    )
 
     fun srgbToLinear(c: Double): Double =
         if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
@@ -33,23 +22,33 @@ object VisionMath {
 
     fun toSrgb(c: Rgb): Rgb = c.map(::linearToSrgb)
 
-    /** Simulated appearance of an sRGB color for the given deficiency. Output is sRGB, clamped. */
-    fun simulate(srgb: Rgb, deficiency: VisionDeficiency): Rgb =
-        toSrgb(deficiency.simulation.apply(toLinear(srgb)).clamp01())
+    /** Simulated appearance of an sRGB colour. Output is sRGB, clamped. */
+    fun simulate(srgb: Rgb, deficiency: VisionDeficiency, severity: Double = 1.0): Rgb =
+        toSrgb(deficiency.simulation(severity).apply(toLinear(srgb)).clamp01())
 
     /**
-     * Linear-RGB matrix that daltonizes: `corrected = x + D * (x - S x)`,
-     * which collapses to `(I + D (I - S)) x`. Folding it into one matrix is what
-     * lets the shader do the whole correction in a single multiply.
+     * Linear-RGB matrix that daltonizes:
+     * `corrected = x + strength * D * (x - S x)`, which collapses to
+     * `(I + strength * D * (I - S)) x`, where S is the simulation matrix at the given
+     * severity and D is the deficiency's error-shift matrix. One matrix per pixel
+     * transform is what lets the shader do the whole correction in a single multiply.
      */
-    fun correctionMatrix(deficiency: VisionDeficiency): Mat3 {
-        val s = deficiency.simulation
-        return Mat3.IDENTITY + ERROR_TO_VISIBLE * (Mat3.IDENTITY - s)
+    fun correctionMatrix(
+        deficiency: VisionDeficiency,
+        severity: Double = 1.0,
+        strength: Double = 1.0,
+    ): Mat3 {
+        val s = deficiency.simulation(severity)
+        return Mat3.IDENTITY + (deficiency.errorShift * (Mat3.IDENTITY - s)) * strength
     }
 
-    /** Daltonized sRGB color, before user adjustments. Clamped to gamut. */
-    fun daltonize(srgb: Rgb, deficiency: VisionDeficiency): Rgb =
-        toSrgb(correctionMatrix(deficiency).apply(toLinear(srgb)).clamp01())
+    /** Daltonized sRGB colour, before user adjustments. Clamped to gamut. */
+    fun daltonize(
+        srgb: Rgb,
+        deficiency: VisionDeficiency,
+        severity: Double = 1.0,
+        strength: Double = 1.0,
+    ): Rgb = toSrgb(correctionMatrix(deficiency, severity, strength).apply(toLinear(srgb)).clamp01())
 
     /**
      * Saturation, then contrast around mid-gray, then brightness, all in sRGB.
@@ -62,7 +61,11 @@ object VisionMath {
         return con.clamp01()
     }
 
-    /** Full correction: daltonize, then user adjustments. */
-    fun correct(srgb: Rgb, deficiency: VisionDeficiency, settings: CorrectionSettings): Rgb =
-        adjust(daltonize(srgb, deficiency), settings)
+    /** Full correction: daltonize (using the settings' strength), then user adjustments. */
+    fun correct(
+        srgb: Rgb,
+        deficiency: VisionDeficiency,
+        severity: Double,
+        settings: CorrectionSettings,
+    ): Rgb = adjust(daltonize(srgb, deficiency, severity, settings.strength), settings)
 }

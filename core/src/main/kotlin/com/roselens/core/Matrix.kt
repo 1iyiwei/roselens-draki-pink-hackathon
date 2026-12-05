@@ -21,6 +21,8 @@ class Mat3(private val v: DoubleArray) {
 
     operator fun minus(o: Mat3) = Mat3(DoubleArray(9) { v[it] - o.v[it] })
 
+    operator fun times(scalar: Double) = Mat3(DoubleArray(9) { v[it] * scalar })
+
     operator fun times(o: Mat3) = Mat3(
         DoubleArray(9) { i ->
             val row = i / 3
@@ -44,6 +46,9 @@ class Mat3(private val v: DoubleArray) {
 
     companion object {
         fun of(vararg values: Double): Mat3 = Mat3(values.copyOf())
+
+        /** Element-wise linear blend: `a` at t = 0, `b` at t = 1. */
+        fun lerp(a: Mat3, b: Mat3, t: Double): Mat3 = a * (1.0 - t) + b * t
 
         val IDENTITY = of(
             1.0, 0.0, 0.0,

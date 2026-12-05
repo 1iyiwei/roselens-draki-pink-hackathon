@@ -25,7 +25,7 @@ object CaptureNaming {
         zone: ZoneId = ZoneId.systemDefault(),
     ): String {
         val stamp = STAMP.format(Instant.ofEpochMilli(epochMillis).atZone(zone))
-        val condition = if (state.mode == ViewMode.NORMAL) "" else "_${state.conditionLabel.lowercase()}"
+        val condition = if (state.mode == ViewMode.NORMAL) "" else "_${state.conditionTag}"
         return "RoseLens_${stamp}_${state.mode.tag}$condition.${kind.extension}"
     }
 

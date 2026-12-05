@@ -47,6 +47,18 @@ class Mat3Test {
     }
 
     @Test
+    fun `scalar multiplication and lerp are element wise`() {
+        val a = Mat3.of(1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0)
+        val b = Mat3.IDENTITY
+        assertEquals(10.0, (a * 2.0)[1, 1], 0.0)
+        val mid = Mat3.lerp(a, b, 0.25)
+        assertEquals(0.75 * 1.0 + 0.25 * 1.0, mid[0, 0], 1e-12)
+        assertEquals(0.75 * 2.0, mid[0, 1], 1e-12)
+        assertEquals(a[2, 2], Mat3.lerp(a, b, 0.0)[2, 2], 0.0)
+        assertEquals(b[2, 2], Mat3.lerp(a, b, 1.0)[2, 2], 0.0)
+    }
+
+    @Test
     fun `wrong element count is rejected`() {
         assertThrows(IllegalArgumentException::class.java) { Mat3.of(1.0, 2.0) }
     }
