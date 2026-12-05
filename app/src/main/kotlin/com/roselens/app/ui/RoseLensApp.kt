@@ -2,6 +2,7 @@ package com.roselens.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.RenderEffect
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface as DisplaySurface
@@ -34,6 +35,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -80,6 +83,7 @@ private fun CameraScreen() {
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
 
     var captureMode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
+    var panelVisible by rememberSaveable { mutableStateOf(true) }
     val recordingStart = remember { mutableStateOf<Long?>(null) }
     var elapsedMillis by remember { mutableStateOf(0L) }
     val toast = remember { mutableStateOf<String?>(null) }
@@ -157,6 +161,20 @@ private fun CameraScreen() {
         }
     }
 
+    // The controls take on the same colour change as the camera, so the whole screen shows
+    // the simulated (or corrected) view. Colour only: blurring the controls would break them.
+    val uiShader = remember { VisionShader.createShader() }
+    val uiEffect = remember(viewState, viewSize) {
+        if (viewSize.width == 0 || viewState.mode == ViewMode.NORMAL || viewState.focus != null) {
+            null
+        } else {
+            VisionShader.configure(
+                uiShader, viewState, viewSize.width.toFloat(), viewSize.height.toFloat(), uiLayer = true,
+            )
+            RenderEffect.createRuntimeShaderEffect(uiShader, "content").asComposeRenderEffect()
+        }
+    }
+
     val onShutter: () -> Unit = {
         when {
             captureMode == CaptureMode.PHOTO -> controller.takePhoto()
@@ -180,80 +198,96 @@ private fun CameraScreen() {
                 analysis = controller.imageAnalysis,
             )
 
-            if (viewState.mode == ViewMode.COMPARISON) {
-                SplitDivider(
-                    state = viewState,
-                    viewSize = viewSize,
-                    onChange = { viewState = it },
-                )
-            }
-
-            Surface(
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(16.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primary,
-                border = BorderStroke(2.dp, Plum),
+                    .fillMaxSize()
+                    .graphicsLayer { this.renderEffect = uiEffect },
             ) {
-                Text(
-                    text = "RoséLens",
-                    color = Plum,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (recording) RecordingBadge(CaptureNaming.formatElapsed(elapsedMillis))
-                toast.value?.let { ToastPill(it) }
-            }
-
-            val landscape = viewSize.width > viewSize.height
-            if (landscape) {
-                Row(
-                    modifier = Modifier.align(Alignment.BottomEnd),
-                    verticalAlignment = Alignment.Bottom,
-                ) {
-                    CaptureBar(
-                        captureMode = captureMode,
-                        recording = recording,
-                        onModeChange = { captureMode = it },
-                        onShutter = onShutter,
-                        landscape = true,
-                        modifier = Modifier.navigationBarsPadding(),
-                    )
-                    ControlPanel(
+                if (viewState.mode == ViewMode.COMPARISON) {
+                    SplitDivider(
                         state = viewState,
+                        viewSize = viewSize,
                         onChange = { viewState = it },
-                        landscape = true,
                     )
                 }
-            } else {
-                Column(
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .statusBarsPadding()
+                        .padding(16.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    border = BorderStroke(2.dp, Plum),
                 ) {
-                    CaptureBar(
-                        captureMode = captureMode,
-                        recording = recording,
-                        onModeChange = { captureMode = it },
-                        onShutter = onShutter,
-                        landscape = false,
+                    Text(
+                        text = "RoséLens",
+                        color = Plum,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     )
-                    ControlPanel(
-                        state = viewState,
-                        onChange = { viewState = it },
-                        landscape = false,
-                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (recording) RecordingBadge(CaptureNaming.formatElapsed(elapsedMillis))
+                    toast.value?.let { ToastPill(it) }
+                }
+
+                val landscape = viewSize.width > viewSize.height
+                if (landscape) {
+                    Row(
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        CaptureBar(
+                            captureMode = captureMode,
+                            recording = recording,
+                            onModeChange = { captureMode = it },
+                            onShutter = onShutter,
+                            panelVisible = panelVisible,
+                            onTogglePanel = { panelVisible = !panelVisible },
+                            landscape = true,
+                            modifier = Modifier.navigationBarsPadding(),
+                        )
+                        if (panelVisible) {
+                            ControlPanel(
+                                state = viewState,
+                                onChange = { viewState = it },
+                                landscape = true,
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        CaptureBar(
+                            captureMode = captureMode,
+                            recording = recording,
+                            onModeChange = { captureMode = it },
+                            onShutter = onShutter,
+                            panelVisible = panelVisible,
+                            onTogglePanel = { panelVisible = !panelVisible },
+                            landscape = false,
+                            // The panel pads for the navigation bar itself; without it the bar must.
+                            modifier = if (panelVisible) Modifier else Modifier.navigationBarsPadding(),
+                        )
+                        if (panelVisible) {
+                            ControlPanel(
+                                state = viewState,
+                                onChange = { viewState = it },
+                                landscape = false,
+                            )
+                        }
+                    }
                 }
             }
         }

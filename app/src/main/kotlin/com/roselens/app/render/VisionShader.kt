@@ -14,7 +14,7 @@ import com.roselens.core.VisionMath
  */
 object VisionShader {
 
-    private const val SRC = """
+    private val SRC = """
         uniform shader content;
         uniform int mode;
         uniform float3x3 simMatrix;
@@ -24,8 +24,10 @@ object VisionShader {
         uniform float saturation;
         uniform float split;
         uniform float2 size;
+        uniform int uiLayer;
         uniform int focusActive;
-        uniform float blurRadius;
+        uniform float nearBlurPx;
+        uniform float farBlurPx;
         uniform float sharpenRadius;
         uniform float sharpenAmount;
 
@@ -70,9 +72,15 @@ object VisionShader {
             return sum / 48.0;
         }
 
+        // 0 = near (bottom of the frame), 1 = far (top). Mirrors FocusMath.farness.
+        float farness(float y) {
+            float heightFromBottom = 1.0 - clamp(y / size.y, 0.0, 1.0);
+            return smoothstep(${FocusMath.NEAR_UNTIL}, ${FocusMath.FAR_FROM}, heightFromBottom);
+        }
+
         float3 simulate(float2 coord, float3 src) {
             if (focusActive == 1) {
-                return blurAt(coord, blurRadius);
+                return blurAt(coord, mix(nearBlurPx, farBlurPx, farness(coord.y)));
             }
             return toSrgb(simMatrix * toLinear(src));
         }
@@ -86,26 +94,46 @@ object VisionShader {
         }
 
         half4 main(float2 coord) {
-            float3 src = float3(content.eval(coord).rgb);
-            if (mode == 0) {
-                return half4(half3(src), 1.0);
+            half4 px = content.eval(coord);
+            // The UI layer is premultiplied and partly transparent; the camera is opaque.
+            float a = float(px.a);
+            float3 src = a > 0.0 ? float3(px.rgb) / a : float3(0.0);
+            // Only colours change on the UI layer; blurring the controls would make them unusable.
+            if (mode == 0 || (uiLayer == 1 && focusActive == 1)) {
+                return px;
             }
             bool wantSimulated = mode == 1 || (mode == 3 && coord.x < split * size.x);
             float3 outc = wantSimulated ? simulate(coord, src) : correct(coord, src);
-            return half4(half3(outc), 1.0);
+            return half4(half3(outc * a), half(a));
         }
     """
 
     /** Shader with uniforms unset. Call [configure] before use. */
     fun createShader(): RuntimeShader = RuntimeShader(SRC)
 
-    fun configure(shader: RuntimeShader, state: ViewState, widthPx: Float, heightPx: Float) {
+    /**
+     * Writes every uniform for [state]. [uiLayer] is true when the shader is applied to
+     * the translucent controls layer rather than to the camera: it then changes colours
+     * only (no blur) and keeps transparency.
+     */
+    fun configure(
+        shader: RuntimeShader,
+        state: ViewState,
+        widthPx: Float,
+        heightPx: Float,
+        uiLayer: Boolean = false,
+    ) {
         val s = state.settings
         shader.setIntUniform("mode", state.mode.shaderCode)
-        shader.setFloatUniform("simMatrix", state.deficiency.simulation.toColumnMajorFloats())
+        shader.setIntUniform("uiLayer", if (uiLayer) 1 else 0)
+        shader.setFloatUniform(
+            "simMatrix",
+            state.deficiency.simulation(state.colorSeverity).toColumnMajorFloats(),
+        )
         shader.setFloatUniform(
             "corrMatrix",
-            VisionMath.correctionMatrix(state.deficiency).toColumnMajorFloats(),
+            VisionMath.correctionMatrix(state.deficiency, state.colorSeverity, s.strength)
+                .toColumnMajorFloats(),
         )
         shader.setFloatUniform("contrast", s.contrast.toFloat())
         shader.setFloatUniform("brightness", s.brightness.toFloat())
@@ -115,12 +143,10 @@ object VisionShader {
 
         val focus = state.focus
         shader.setIntUniform("focusActive", if (focus != null) 1 else 0)
-        val blur = if (focus != null) {
-            FocusMath.blurRadiusPx(widthPx.toDouble(), focus, state.severity)
-        } else {
-            0.0
-        }
-        shader.setFloatUniform("blurRadius", blur.toFloat())
+        val near = if (focus != null) FocusMath.nearRadiusPx(widthPx.toDouble(), focus, state.focusSeverity) else 0.0
+        val far = if (focus != null) FocusMath.farRadiusPx(widthPx.toDouble(), focus, state.focusSeverity) else 0.0
+        shader.setFloatUniform("nearBlurPx", near.toFloat())
+        shader.setFloatUniform("farBlurPx", far.toFloat())
         shader.setFloatUniform("sharpenRadius", FocusMath.sharpenRadiusPx(widthPx.toDouble()).toFloat())
         shader.setFloatUniform("sharpenAmount", FocusMath.SHARPEN_AMOUNT.toFloat())
     }

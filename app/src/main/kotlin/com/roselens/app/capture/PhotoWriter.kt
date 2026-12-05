@@ -29,7 +29,8 @@ class PhotoWriter(private val output: MediaStoreOutput) {
         return entry.displayName
     }
 
-    private fun renderToBitmap(
+    /** Renders [frame] through the shader into a new bitmap at upright frame size. */
+    fun renderToBitmap(
         frame: Bitmap,
         rotationDegrees: Int,
         state: ViewState,

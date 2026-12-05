@@ -39,9 +39,12 @@ fun CaptureBar(
     recording: Boolean,
     onModeChange: (CaptureMode) -> Unit,
     onShutter: () -> Unit,
+    panelVisible: Boolean,
+    onTogglePanel: () -> Unit,
     landscape: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val panelButton = @Composable { PanelButton(panelVisible, onTogglePanel) }
     val toggle = @Composable {
         // Locked while recording: switching to Photo mid-clip would orphan the recording.
         ModeToggle(captureMode, enabled = !recording, onModeChange)
@@ -56,13 +59,36 @@ fun CaptureBar(
         ) {
             shutter()
             toggle()
+            panelButton()
         }
     } else {
         // Shutter at the true center; the switch sits at the start edge.
         Box(modifier = modifier.fillMaxWidth().padding(vertical = 12.dp)) {
             Box(modifier = Modifier.align(Alignment.CenterStart).padding(start = 16.dp)) { toggle() }
             Box(modifier = Modifier.align(Alignment.Center)) { shutter() }
+            Box(modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp)) { panelButton() }
         }
+    }
+}
+
+/** Hides or shows the control panel so the camera view can fill the screen. */
+@Composable
+private fun PanelButton(panelVisible: Boolean, onToggle: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(role = Role.Button, onClick = onToggle)
+            .semantics { contentDescription = if (panelVisible) "Hide controls" else "Show controls" },
+    ) {
+        Text(
+            text = if (panelVisible) "▾ Hide" else "▴ Controls",
+            color = Plum,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+        )
     }
 }
 

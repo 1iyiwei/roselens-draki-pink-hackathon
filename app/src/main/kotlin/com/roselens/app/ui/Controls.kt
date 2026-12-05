@@ -53,7 +53,9 @@ import com.roselens.core.FocusDeficiency
 import com.roselens.core.ViewMode
 import com.roselens.core.ViewState
 import com.roselens.core.VisionDeficiency
+import com.roselens.core.activeSeverity
 import com.roselens.core.conditionDescription
+import com.roselens.core.conditionLabel
 import kotlin.math.roundToInt
 
 /** Filter chip in the brand style: pink fill and a heavy plum outline when selected. */
@@ -100,9 +102,16 @@ fun ControlPanel(
     var showAdjust by rememberSaveable { mutableStateOf(false) }
 
     val isFocus = state.focus != null
-    val hasSeverity = isFocus && (state.mode == ViewMode.SIMULATION || state.mode == ViewMode.COMPARISON)
     val hasCorrection = state.mode == ViewMode.CORRECTION || state.mode == ViewMode.COMPARISON
-    val adjustable = hasSeverity || hasCorrection
+
+    // Color severity changes both the simulation and the correction. Focus severity
+    // only changes the blur, which only Simulate and Compare show.
+    val hasSeveritySlider = state.mode != ViewMode.NORMAL && if (isFocus) {
+        state.mode == ViewMode.SIMULATION || state.mode == ViewMode.COMPARISON
+    } else {
+        state.deficiency.supportsSeverity
+    }
+    val adjustable = hasCorrection
 
     val shape = if (landscape) {
         RoundedCornerShape(topStart = 24.dp)
@@ -112,7 +121,7 @@ fun ControlPanel(
     val sizing = if (landscape) {
         modifier.width(380.dp)
     } else {
-        modifier.fillMaxWidth().heightIn(max = 420.dp)
+        modifier.fillMaxWidth().heightIn(max = 500.dp)
     }
     val insets = if (landscape) Modifier.safeDrawingPadding() else Modifier.navigationBarsPadding()
 
@@ -126,7 +135,7 @@ fun ControlPanel(
             modifier = insets
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             ChipRow {
                 ViewMode.entries.forEach { mode ->
@@ -169,6 +178,22 @@ fun ControlPanel(
                 }
 
                 Text(
+                    text = state.conditionLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (hasSeveritySlider) {
+                    PercentSlider(
+                        label = if (isFocus) "Blur strength" else "Severity",
+                        value = state.activeSeverity,
+                        onValue = {
+                            onChange(
+                                if (isFocus) state.copy(focusSeverity = it) else state.copy(colorSeverity = it),
+                            )
+                        },
+                    )
+                }
+                Text(
                     text = state.conditionDescription,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -176,34 +201,32 @@ fun ControlPanel(
             }
 
             if (adjustable && showAdjust) {
-                if (hasSeverity) {
+                if (!isFocus) {
                     AdjustmentSlider(
-                        label = "Blur strength",
-                        value = state.severity,
-                        range = 0.0..1.0,
-                        onValue = { onChange(state.copy(severity = it)) },
+                        label = "Correction strength",
+                        value = state.settings.strength,
+                        range = CorrectionSettings.STRENGTH_RANGE,
+                        onValue = { onChange(state.copy(settings = state.settings.copy(strength = it))) },
                     )
                 }
-                if (hasCorrection) {
-                    AdjustmentSlider(
-                        label = "Contrast",
-                        value = state.settings.contrast,
-                        range = CorrectionSettings.CONTRAST_RANGE,
-                        onValue = { onChange(state.copy(settings = state.settings.copy(contrast = it))) },
-                    )
-                    AdjustmentSlider(
-                        label = "Brightness",
-                        value = state.settings.brightness,
-                        range = CorrectionSettings.BRIGHTNESS_RANGE,
-                        onValue = { onChange(state.copy(settings = state.settings.copy(brightness = it))) },
-                    )
-                    AdjustmentSlider(
-                        label = "Saturation",
-                        value = state.settings.saturation,
-                        range = CorrectionSettings.SATURATION_RANGE,
-                        onValue = { onChange(state.copy(settings = state.settings.copy(saturation = it))) },
-                    )
-                }
+                AdjustmentSlider(
+                    label = "Contrast",
+                    value = state.settings.contrast,
+                    range = CorrectionSettings.CONTRAST_RANGE,
+                    onValue = { onChange(state.copy(settings = state.settings.copy(contrast = it))) },
+                )
+                AdjustmentSlider(
+                    label = "Brightness",
+                    value = state.settings.brightness,
+                    range = CorrectionSettings.BRIGHTNESS_RANGE,
+                    onValue = { onChange(state.copy(settings = state.settings.copy(brightness = it))) },
+                )
+                AdjustmentSlider(
+                    label = "Saturation",
+                    value = state.settings.saturation,
+                    range = CorrectionSettings.SATURATION_RANGE,
+                    onValue = { onChange(state.copy(settings = state.settings.copy(saturation = it))) },
+                )
             }
         }
     }
@@ -226,6 +249,26 @@ private fun ChipRow(content: @Composable () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) { content() }
+}
+
+@Composable
+private fun PercentSlider(label: String, value: Double, onValue: (Double) -> Unit) {
+    Column {
+        Text(
+            text = "$label  ${(value * 100).roundToInt()}%",
+            style = MaterialTheme.typography.labelLarge,
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValue(it.toDouble()) },
+            valueRange = 0f..1f,
+            colors = SliderDefaults.colors(
+                thumbColor = Plum,
+                activeTrackColor = Plum,
+                inactiveTrackColor = MaterialTheme.colorScheme.primary,
+            ),
+        )
+    }
 }
 
 @Composable
