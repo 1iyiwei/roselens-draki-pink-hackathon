@@ -2,6 +2,8 @@ package com.roselens.app.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,11 +56,27 @@ import com.roselens.core.VisionDeficiency
 import com.roselens.core.conditionDescription
 import kotlin.math.roundToInt
 
+/** Filter chip in the brand style: pink fill and a heavy plum outline when selected. */
 @Composable
-private fun chipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = MaterialTheme.colorScheme.primary,
-    selectedLabelColor = Color.White,
-)
+private fun PinkChip(selected: Boolean, onClick: () -> Unit, label: String) {
+    FilterChip(
+        selected = selected,
+        onClick = onClick,
+        label = { Text(label) },
+        colors = FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primary,
+            selectedLabelColor = Plum,
+        ),
+        border = FilterChipDefaults.filterChipBorder(
+            enabled = true,
+            selected = selected,
+            borderColor = MaterialTheme.colorScheme.outline,
+            selectedBorderColor = Plum,
+            borderWidth = 1.dp,
+            selectedBorderWidth = 2.5.dp,
+        ),
+    )
+}
 
 private val ModeLabels = mapOf(
     ViewMode.NORMAL to "Normal",
@@ -101,7 +120,7 @@ fun ControlPanel(
         modifier = sizing,
         shape = shape,
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
+        tonalElevation = 0.dp,
     ) {
         Column(
             modifier = insets
@@ -111,11 +130,10 @@ fun ControlPanel(
         ) {
             ChipRow {
                 ViewMode.entries.forEach { mode ->
-                    FilterChip(
+                    PinkChip(
                         selected = state.mode == mode,
                         onClick = { onChange(state.copy(mode = mode)) },
-                        label = { Text(ModeLabels.getValue(mode)) },
-                        colors = chipColors(),
+                        label = ModeLabels.getValue(mode),
                     )
                 }
             }
@@ -124,11 +142,10 @@ fun ControlPanel(
                 RowLabel("Color vision")
                 ChipRow {
                     VisionDeficiency.entries.forEach { d ->
-                        FilterChip(
+                        PinkChip(
                             selected = state.focus == null && state.deficiency == d,
                             onClick = { onChange(state.copy(deficiency = d, focus = null)) },
-                            label = { Text(d.label) },
-                            colors = chipColors(),
+                            label = d.label,
                         )
                     }
                 }
@@ -136,19 +153,17 @@ fun ControlPanel(
                 RowLabel("Focus")
                 ChipRow {
                     FocusDeficiency.entries.forEach { f ->
-                        FilterChip(
+                        PinkChip(
                             selected = state.focus == f,
                             onClick = { onChange(state.copy(focus = f)) },
-                            label = { Text(f.label) },
-                            colors = chipColors(),
+                            label = f.label,
                         )
                     }
                     if (adjustable) {
-                        FilterChip(
+                        PinkChip(
                             selected = showAdjust,
                             onClick = { showAdjust = !showAdjust },
-                            label = { Text("Adjust") },
-                            colors = chipColors(),
+                            label = "Adjust",
                         )
                     }
                 }
@@ -229,6 +244,11 @@ private fun AdjustmentSlider(
             value = value.toFloat(),
             onValueChange = { onValue(it.toDouble()) },
             valueRange = range.start.toFloat()..range.endInclusive.toFloat(),
+            colors = SliderDefaults.colors(
+                thumbColor = Plum,
+                activeTrackColor = Plum,
+                inactiveTrackColor = MaterialTheme.colorScheme.primary,
+            ),
         )
     }
 }
@@ -284,11 +304,12 @@ fun SplitDivider(
             Box(
                 modifier = Modifier
                     .size(44.dp)
-                    .background(accent, RoundedCornerShape(22.dp)),
+                    .border(2.5.dp, Plum, CircleShape)
+                    .background(accent, CircleShape),
             ) {
                 Text(
                     text = "⇆",
-                    color = Color.White,
+                    color = Plum,
                     fontSize = 20.sp,
                     modifier = Modifier.align(Alignment.Center),
                 )

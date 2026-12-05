@@ -2,35 +2,54 @@ package com.roselens.app.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Surface as DisplaySurface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.roselens.app.capture.CaptureController
 import com.roselens.app.render.VisionShader
+import com.roselens.core.CaptureNaming
+import com.roselens.core.ViewMode
 import com.roselens.core.ViewState
+import kotlinx.coroutines.delay
 
 @Composable
 fun RoseLensApp() {
@@ -45,7 +64,7 @@ fun RoseLensApp() {
         ActivityResultContracts.RequestPermission(),
     ) { granted = it }
 
-    RoseLensTheme(mode = com.roselens.core.ViewMode.NORMAL) {
+    RoseLensTheme(mode = ViewMode.NORMAL) {
         if (granted) {
             CameraScreen()
         } else {
@@ -56,8 +75,76 @@ fun RoseLensApp() {
 
 @Composable
 private fun CameraScreen() {
+    val context = LocalContext.current
     var viewState by remember { mutableStateOf(ViewState()) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
+
+    var captureMode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
+    val recordingStart = remember { mutableStateOf<Long?>(null) }
+    var elapsedMillis by remember { mutableStateOf(0L) }
+    val toast = remember { mutableStateOf<String?>(null) }
+
+    // Capture callbacks arrive on the capture thread; hop to main before touching state.
+    val controller = remember {
+        val main = Handler(Looper.getMainLooper())
+        CaptureController(
+            context,
+            object : CaptureController.Listener {
+                override fun onSaved(displayName: String) {
+                    main.post {
+                        toast.value = if (displayName.endsWith(".mp4")) {
+                            "Video saved to Movies/RoseLens"
+                        } else {
+                            "Photo saved to Pictures/RoseLens"
+                        }
+                    }
+                }
+
+                override fun onError(message: String) {
+                    main.post {
+                        toast.value = message
+                        recordingStart.value = null
+                    }
+                }
+            },
+        )
+    }
+    DisposableEffect(controller) { onDispose { controller.release() } }
+    SideEffect { controller.updateState(viewState) }
+
+    // Frames must be upright for the current screen orientation.
+    val view = LocalView.current
+    val orientation = LocalConfiguration.current.orientation
+    LaunchedEffect(orientation) {
+        controller.setDisplayRotation(view.display?.rotation ?: DisplaySurface.ROTATION_0)
+    }
+
+    // Leaving the app ends a recording cleanly instead of losing the file.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, controller) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && recordingStart.value != null) {
+                controller.stopRecording()
+                recordingStart.value = null
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val recording = recordingStart.value != null
+    LaunchedEffect(recordingStart.value) {
+        val start = recordingStart.value ?: return@LaunchedEffect
+        while (true) {
+            elapsedMillis = System.currentTimeMillis() - start
+            delay(250)
+        }
+    }
+    LaunchedEffect(toast.value) {
+        val shown = toast.value ?: return@LaunchedEffect
+        delay(3000)
+        if (toast.value == shown) toast.value = null
+    }
 
     // One shader instance; uniforms are rewritten on each state change.
     val shader = remember { VisionShader.createShader() }
@@ -70,14 +157,30 @@ private fun CameraScreen() {
         }
     }
 
+    val onShutter: () -> Unit = {
+        when {
+            captureMode == CaptureMode.PHOTO -> controller.takePhoto()
+            recording -> {
+                controller.stopRecording()
+                recordingStart.value = null
+            }
+            else -> {
+                controller.startRecording()
+                recordingStart.value = System.currentTimeMillis()
+                elapsedMillis = 0L
+            }
+        }
+    }
+
     RoseLensTheme(mode = viewState.mode) {
         Box(modifier = Modifier.fillMaxSize()) {
             CameraPreview(
                 modifier = Modifier.onSizeChanged { viewSize = it },
                 renderEffect = renderEffect,
+                analysis = controller.imageAnalysis,
             )
 
-            if (viewState.mode == com.roselens.core.ViewMode.COMPARISON) {
+            if (viewState.mode == ViewMode.COMPARISON) {
                 SplitDivider(
                     state = viewState,
                     viewSize = viewSize,
@@ -92,22 +195,67 @@ private fun CameraScreen() {
                     .padding(16.dp),
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.primary,
+                border = BorderStroke(2.dp, Plum),
             ) {
                 Text(
                     text = "RoséLens",
-                    color = androidx.compose.ui.graphics.Color.White,
+                    color = Plum,
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                 )
             }
 
+            Column(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (recording) RecordingBadge(CaptureNaming.formatElapsed(elapsedMillis))
+                toast.value?.let { ToastPill(it) }
+            }
+
             val landscape = viewSize.width > viewSize.height
-            ControlPanel(
-                state = viewState,
-                onChange = { viewState = it },
-                landscape = landscape,
-                modifier = Modifier.align(if (landscape) Alignment.BottomEnd else Alignment.BottomCenter),
-            )
+            if (landscape) {
+                Row(
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    CaptureBar(
+                        captureMode = captureMode,
+                        recording = recording,
+                        onModeChange = { captureMode = it },
+                        onShutter = onShutter,
+                        landscape = true,
+                        modifier = Modifier.navigationBarsPadding(),
+                    )
+                    ControlPanel(
+                        state = viewState,
+                        onChange = { viewState = it },
+                        landscape = true,
+                    )
+                }
+            } else {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    CaptureBar(
+                        captureMode = captureMode,
+                        recording = recording,
+                        onModeChange = { captureMode = it },
+                        onShutter = onShutter,
+                        landscape = false,
+                    )
+                    ControlPanel(
+                        state = viewState,
+                        onChange = { viewState = it },
+                        landscape = false,
+                    )
+                }
+            }
         }
     }
 }
@@ -127,7 +275,12 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
-        Button(onClick = onRequest, modifier = Modifier.padding(top = 16.dp)) {
+        Button(
+            onClick = onRequest,
+            modifier = Modifier.padding(top = 16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = BrandPink, contentColor = Plum),
+            border = BorderStroke(2.dp, Plum),
+        ) {
             Text("Allow camera")
         }
     }

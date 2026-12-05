@@ -2,6 +2,7 @@ package com.roselens.app.ui
 
 import android.graphics.RenderEffect
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -22,7 +23,7 @@ import androidx.core.content.ContextCompat
  * SurfaceView output is composited outside the view tree and would bypass it.
  */
 @Composable
-fun CameraPreview(modifier: Modifier, renderEffect: RenderEffect?) {
+fun CameraPreview(modifier: Modifier, renderEffect: RenderEffect?, analysis: ImageAnalysis) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
@@ -33,7 +34,7 @@ fun CameraPreview(modifier: Modifier, renderEffect: RenderEffect?) {
         }
     }
 
-    DisposableEffect(lifecycleOwner) {
+    DisposableEffect(lifecycleOwner, analysis) {
         var provider: ProcessCameraProvider? = null
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener({
@@ -43,7 +44,7 @@ fun CameraPreview(modifier: Modifier, renderEffect: RenderEffect?) {
                 it.surfaceProvider = previewView.surfaceProvider
             }
             p.unbindAll()
-            p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview)
+            p.bindToLifecycle(lifecycleOwner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
         }, ContextCompat.getMainExecutor(context))
 
         onDispose { provider?.unbindAll() }
