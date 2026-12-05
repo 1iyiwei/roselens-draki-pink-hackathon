@@ -2,7 +2,7 @@
 
 RoséLens is a mobile camera app that helps users explore color vision and focus deficiencies through simulations, corrective filters, and intelligent assistance.
 
-[![Watch the demo](https://img.youtube.com/vi/4yLfEmDCl-Q/maxresdefault.jpg)](https://youtu.be/4yLfEmDCl-Q)
+[![Watch the demo](https://img.youtube.com/vi/24eAqdd6sWs/maxresdefault.jpg)](https://youtu.be/24eAqdd6sWs)
 
 ### Key points
 
