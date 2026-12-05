@@ -289,7 +289,10 @@ ai.model=gpt-4.1-mini
 ```
 
 Without `ai.apiKey` the build falls back to the `OPENAI_API_KEY` environment variable;
-with neither, only the offline name is shown. The key is compiled into the debug APK, so
+with neither, only the offline name is shown. The same happens while the phone has no
+working internet connection (`rememberOnline`, from Android's connectivity callbacks):
+the Color / Object switch is hidden, taps name colours offline, and Voice speaks that
+name. The key is compiled into the debug APK, so
 do not share builds made with a real key. Debug builds save the last image sent to the
 model as `cache/last_ask.jpg` (`adb exec-out run-as com.roselens.app cat cache/last_ask.jpg`).
 

@@ -59,7 +59,7 @@ fun TapMarker(ask: AskUi) {
 
 /** The answer card: swatch, offline name, then the model's sentence. Tap to dismiss. */
 @Composable
-fun AskCard(ask: AskUi, aiEnabled: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun AskCard(ask: AskUi, aiAvailable: Boolean, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.widthIn(max = 420.dp).clickable(onClick = onDismiss),
         shape = RoundedCornerShape(16.dp),
@@ -98,8 +98,8 @@ fun AskCard(ask: AskUi, aiEnabled: Boolean, onDismiss: () -> Unit, modifier: Mod
                 val detail = when {
                     ask.result != null -> ask.result.answer
                     ask.error != null -> ask.error
-                    ask.thinking || (isObject && aiEnabled) -> "Asking AI…"
-                    !aiEnabled -> "AI off: set ai.apiKey in local.properties"
+                    ask.thinking || (isObject && aiAvailable) -> "Asking AI…"
+                    isObject -> "Object naming needs an internet connection"
                     else -> null
                 }
                 if (detail != null) {

@@ -107,7 +107,12 @@ private fun CameraScreen() {
     val vision = remember {
         VisionAsk(AiConfig(BuildConfig.AI_BASE_URL, BuildConfig.AI_API_KEY, BuildConfig.AI_MODEL))
     }
-    val aiEnabled = BuildConfig.AI_API_KEY.isNotBlank()
+    // The AI needs both a key in the build and a working connection. Without it, taps
+    // still name colours offline, and Object mode is hidden.
+    val hasKey = BuildConfig.AI_API_KEY.isNotBlank()
+    val online by rememberOnline()
+    val aiAvailable = remember { mutableStateOf(false) }
+    SideEffect { aiAvailable.value = hasKey && online }
     val askExecutor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(askExecutor) { onDispose { askExecutor.shutdownNow() } }
     // Held as state objects so the long-lived capture listener reads the current value.
@@ -133,15 +138,15 @@ private fun CameraScreen() {
                 }
 
                 override fun onSample(sample: TapSample) {
+                    val useAi = aiAvailable.value
+                    val local = ColorNames.nearest(sample.color)
                     main.post {
                         val current = ask.value?.takeIf { it.id == sample.id } ?: return@post
-                        ask.value = current.copy(
-                            color = sample.color,
-                            local = ColorNames.nearest(sample.color),
-                            thinking = aiEnabled,
-                        )
+                        ask.value = current.copy(color = sample.color, local = local, thinking = useAi)
+                        // Offline, the colour name is the whole answer, so say it.
+                        if (!useAi && sample.kind == AskKind.COLOR && speakAnswers.value) speaker.say(local.label)
                     }
-                    if (!aiEnabled) return
+                    if (!useAi) return
                     if (BuildConfig.DEBUG) {
                         // What the model saw, for checking the tap mapping: adb pull it from the app cache.
                         runCatching { java.io.File(context.cacheDir, "last_ask.jpg").writeBytes(sample.jpeg) }
@@ -193,8 +198,9 @@ private fun CameraScreen() {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(viewState.deficiency, viewState.focus) {
+    LaunchedEffect(viewState.deficiency, viewState.focus, aiAvailable.value) {
         when {
+            !aiAvailable.value -> askKind.value = AskKind.COLOR
             viewState.focus != null && viewState.deficiency == null -> askKind.value = AskKind.OBJECT
             viewState.deficiency != null && viewState.focus == null -> askKind.value = AskKind.COLOR
         }
@@ -320,9 +326,11 @@ private fun CameraScreen() {
                         color = Color.White,
                         style = MaterialTheme.typography.labelLarge,
                     )
-                    SegmentedToggle(AskKind.entries, askKind.value, { it.label }) {
-                        askKind.value = it
-                        ask.value = null
+                    if (aiAvailable.value) {
+                        SegmentedToggle(AskKind.entries, askKind.value, { it.label }) {
+                            askKind.value = it
+                            ask.value = null
+                        }
                     }
                     SegmentedToggle(listOf(true, false), speakAnswers.value, { if (it) "Voice" else "Mute" }) {
                         speakAnswers.value = it
@@ -341,7 +349,7 @@ private fun CameraScreen() {
                     if (recording) RecordingBadge(CaptureNaming.formatElapsed(elapsedMillis))
                     toast.value?.let { ToastPill(it) }
                     ask.value?.let {
-                        AskCard(it, aiEnabled, onDismiss = {
+                        AskCard(it, aiAvailable.value, onDismiss = {
                             speaker.stop()
                             ask.value = null
                         })
