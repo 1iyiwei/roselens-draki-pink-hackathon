@@ -10,7 +10,7 @@ The app offers several camera-view modes, independent of the type of vision defi
 
 In addition to the live camera view, the app will support taking photos and recording videos. Captured media will reflect the currently selected mode.
 
-To meet the hackathon requirement, the app's interface will use a pink visual theme that adapts alongside the camera content for each mode.
+To meet the hackathon requirement, the app's interface will use a pink visual theme that adapts alongside the camera content for each mode. Pink color: FFBAFF.
 
 Structure the code around shared backend core logic that can support multiple frontend surfaces and platforms, such as Android and iOS. Development will begin with Android.
 
