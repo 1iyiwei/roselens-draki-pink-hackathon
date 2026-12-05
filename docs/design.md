@@ -10,7 +10,7 @@ The app offers several camera-view modes, independent of the type of vision defi
 
 In addition to the live camera view, the app will support photo capture and video recording. Captured media will reflect the currently selected mode.
 
-AI will provide additional assistance, such as identifying the color of a selected area within the camera view.
+AI will provide additional assistance, such as identifying the color or object of a selected area within the camera view.
 
 To meet the hackathon requirement, the interface will use a pink visual theme that adapts to the camera content in each mode. The designated pink color is `#FFBAFF`.
 
