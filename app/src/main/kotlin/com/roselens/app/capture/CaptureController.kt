@@ -12,6 +12,7 @@ import com.roselens.core.ViewState
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Turns camera frames into photos and videos. Frames arrive from CameraX on a
@@ -25,6 +26,8 @@ class CaptureController(context: Context, private val listener: Listener) {
         /** Called on the capture thread. */
         fun onSaved(displayName: String)
         fun onError(message: String)
+        /** A tap requested with [requestSample] was read from a frame. */
+        fun onSample(sample: TapSample) {}
     }
 
     private val executor: ExecutorService = Executors.newSingleThreadExecutor()
@@ -34,6 +37,7 @@ class CaptureController(context: Context, private val listener: Listener) {
 
     private val photoRequested = AtomicBoolean(false)
     private val startRequested = AtomicBoolean(false)
+    private val sampleRequest = AtomicReference<TapRequest?>(null)
 
     @Volatile
     private var latestState = ViewState()
@@ -68,6 +72,11 @@ class CaptureController(context: Context, private val listener: Listener) {
         photoRequested.set(true)
     }
 
+    /** Read the colour at a tap on the preview from the next frame. Replaces any pending tap. */
+    fun requestSample(request: TapRequest) {
+        sampleRequest.set(request)
+    }
+
     fun startRecording() {
         startRequested.set(true)
     }
@@ -92,12 +101,18 @@ class CaptureController(context: Context, private val listener: Listener) {
             val state = latestState
             val wantPhoto = photoRequested.getAndSet(false)
             val wantStart = startRequested.getAndSet(false)
+            val wantSample = sampleRequest.getAndSet(null)
 
-            if (!wantPhoto && !wantStart && !video.isRecording) return
+            if (!wantPhoto && !wantStart && wantSample == null && !video.isRecording) return
 
             val rotation = proxy.imageInfo.rotationDegrees
             val bitmap = proxy.toBitmap()
             try {
+                if (wantSample != null) {
+                    runCatching { TapSampler.sample(bitmap, rotation, wantSample) }
+                        .onSuccess(listener::onSample)
+                        .onFailure { listener.onError("Could not read the color: ${it.message}") }
+                }
                 if (wantPhoto) {
                     runCatching { photos.save(bitmap, rotation, state) }
                         .onSuccess(listener::onSaved)

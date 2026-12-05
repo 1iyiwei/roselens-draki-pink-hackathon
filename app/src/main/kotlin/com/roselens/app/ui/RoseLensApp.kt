@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.graphics.RenderEffect
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.Surface as DisplaySurface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +48,17 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import com.roselens.app.BuildConfig
 import com.roselens.app.capture.CaptureController
+import com.roselens.app.capture.TapRequest
+import com.roselens.app.capture.TapSample
+import com.roselens.core.AiConfig
+import com.roselens.core.ColorNames
+import com.roselens.core.VisionAsk
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicLong
 import com.roselens.app.render.VisionShader
 import com.roselens.core.CaptureNaming
 import com.roselens.core.ViewMode
@@ -88,6 +99,16 @@ private fun CameraScreen() {
     var elapsedMillis by remember { mutableStateOf(0L) }
     val toast = remember { mutableStateOf<String?>(null) }
 
+    // Tap-to-name: the tapped colour is read from the next frame, then sent to the model.
+    val ask = remember { mutableStateOf<AskUi?>(null) }
+    val nextAskId = remember { AtomicLong(0) }
+    val vision = remember {
+        VisionAsk(AiConfig(BuildConfig.AI_BASE_URL, BuildConfig.AI_API_KEY, BuildConfig.AI_MODEL))
+    }
+    val aiEnabled = BuildConfig.AI_API_KEY.isNotBlank()
+    val askExecutor = remember { Executors.newSingleThreadExecutor() }
+    DisposableEffect(askExecutor) { onDispose { askExecutor.shutdownNow() } }
+
     // Capture callbacks arrive on the capture thread; hop to main before touching state.
     val controller = remember {
         val main = Handler(Looper.getMainLooper())
@@ -100,6 +121,34 @@ private fun CameraScreen() {
                             "Video saved to Movies/RoseLens"
                         } else {
                             "Photo saved to Pictures/RoseLens"
+                        }
+                    }
+                }
+
+                override fun onSample(sample: TapSample) {
+                    main.post {
+                        val current = ask.value?.takeIf { it.id == sample.id } ?: return@post
+                        ask.value = current.copy(
+                            color = sample.color,
+                            local = ColorNames.nearest(sample.color),
+                            thinking = aiEnabled,
+                        )
+                    }
+                    if (!aiEnabled) return
+                    if (BuildConfig.DEBUG) {
+                        // What the model saw, for checking the tap mapping: adb pull it from the app cache.
+                        runCatching { java.io.File(context.cacheDir, "last_ask.jpg").writeBytes(sample.jpeg) }
+                    }
+                    askExecutor.execute {
+                        val t0 = System.nanoTime()
+                        val result = runCatching { vision.describeTap(sample.jpeg, sample.color) }
+                        Log.d("RoseLens", "vision ask ${(System.nanoTime() - t0) / 1_000_000} ms, ${sample.jpeg.size} bytes: $result")
+                        main.post {
+                            val current = ask.value?.takeIf { it.id == sample.id } ?: return@post
+                            ask.value = result.fold(
+                                { current.copy(thinking = false, result = it) },
+                                { current.copy(thinking = false, error = it.message ?: "AI request failed") },
+                            )
                         }
                     }
                 }
@@ -198,11 +247,29 @@ private fun CameraScreen() {
                 analysis = controller.imageAnalysis,
             )
 
+            // Tap anywhere on the camera image to name the colour there. Controls on
+            // top consume their own taps, so only taps on bare camera image land here.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures { pos ->
+                            val id = nextAskId.incrementAndGet()
+                            ask.value = AskUi(id, pos.x, pos.y)
+                            controller.requestSample(
+                                TapRequest(id, pos.x, pos.y, size.width, size.height),
+                            )
+                        }
+                    },
+            )
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { this.renderEffect = uiEffect },
             ) {
+                ask.value?.let { TapMarker(it) }
+
                 if (viewState.mode == ViewMode.COMPARISON) {
                     SplitDivider(
                         state = viewState,
@@ -238,6 +305,7 @@ private fun CameraScreen() {
                 ) {
                     if (recording) RecordingBadge(CaptureNaming.formatElapsed(elapsedMillis))
                     toast.value?.let { ToastPill(it) }
+                    ask.value?.let { AskCard(it, aiEnabled, onDismiss = { ask.value = null }) }
                 }
 
                 val landscape = viewSize.width > viewSize.height

@@ -246,6 +246,39 @@ edge contrast so detail is easier to pick out. It does **not** undo optical blur
 (that would need the viewer's actual blur kernel and deconvolution, and it amplifies
 noise).
 
+## Naming colours (tap to ask)
+
+Tapping bare camera image names the colour there, in two steps:
+
+1. **Offline, instant.** The next camera frame (before any vision filter) is read at the
+   tap: `ViewMapping.fillCenter` maps the view point to the frame (the preview and the
+   analysis stream are both 16:9, so the mapping is a centred fill), and
+   `ColorNames.averagePatch` averages a patch about 1.2% of the short edge across, in
+   linear light. `ColorNames.nearest` picks the closest of about 50 everyday colour names
+   in CIE L\*a\*b\*, each tagged with its basic colour family ("Salmon (pink)").
+2. **Vision model, a moment later.** A square crop (60% of the short edge, 512 px) with
+   the tapped spot inside a black-and-white ring goes to an OpenAI-compatible chat
+   endpoint (`VisionAsk`), with the measured hex value as a hint. The model answers in
+   JSON with a colour name corrected for lighting, its family, the object, and one
+   sentence. Its name then leads the card and the camera reading becomes a footnote,
+   because exposure and white balance often make the raw pixel darker or warmer.
+
+The crop is always the unfiltered frame, so the answer describes the real colour
+whatever view (Simulate, Correct, Compare) is on screen.
+
+Setup: add to `local.properties` (not committed)
+
+```
+ai.apiKey=...
+ai.baseUrl=https://api.openai.com/v1   # or another OpenAI-compatible endpoint, e.g. a router
+ai.model=gpt-4.1-mini
+```
+
+Without `ai.apiKey` the build falls back to the `OPENAI_API_KEY` environment variable;
+with neither, only the offline name is shown. The key is compiled into the debug APK, so
+do not share builds made with a real key. Debug builds save the last image sent to the
+model as `cache/last_ask.jpg` (`adb exec-out run-as com.roselens.app cat cache/last_ask.jpg`).
+
 ## Capture
 
 Photos and video are not screenshots. `CaptureController` receives RGBA camera frames

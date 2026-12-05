@@ -4,6 +4,8 @@ import android.graphics.RenderEffect
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,7 +42,15 @@ fun CameraPreview(modifier: Modifier, renderEffect: RenderEffect?, analysis: Ima
         future.addListener({
             val p = future.get()
             provider = p
-            val preview = Preview.Builder().build().also {
+            // Same 16:9 shape as the analysis frames, so a tap on the preview maps
+            // straight to the frame (see ViewMapping.fillCenter).
+            val preview = Preview.Builder()
+                .setResolutionSelector(
+                    ResolutionSelector.Builder()
+                        .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+                        .build(),
+                )
+                .build().also {
                 it.surfaceProvider = previewView.surfaceProvider
             }
             p.unbindAll()

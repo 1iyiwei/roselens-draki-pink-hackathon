@@ -1,4 +1,14 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
+
+// AI settings come from local.properties (never committed), falling back to the
+// environment. Any OpenAI-compatible endpoint works, e.g. OpenAI or NYTE TrustedRouter.
+val localProps = Properties().apply {
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun aiSetting(key: String, env: String, default: String) =
+    localProps.getProperty(key) ?: System.getenv(env) ?: default
+fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 plugins {
     alias(libs.plugins.android.application)
@@ -18,6 +28,10 @@ android {
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "AI_BASE_URL", quoted(aiSetting("ai.baseUrl", "AI_BASE_URL", "https://api.openai.com/v1")))
+        buildConfigField("String", "AI_API_KEY", quoted(aiSetting("ai.apiKey", "OPENAI_API_KEY", "")))
+        buildConfigField("String", "AI_MODEL", quoted(aiSetting("ai.model", "AI_MODEL", "gpt-4.1-mini")))
     }
 
     buildTypes {
@@ -33,6 +47,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 

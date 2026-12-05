@@ -16,5 +16,9 @@ kotlin {
 }
 
 dependencies {
+    // Android ships org.json in the platform, so core compiles against it but does not
+    // bundle it; JVM tests get a real copy.
+    compileOnly(libs.json)
+    testImplementation(libs.json)
     testImplementation(libs.junit)
 }
