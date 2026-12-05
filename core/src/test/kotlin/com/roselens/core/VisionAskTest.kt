@@ -41,6 +41,33 @@ class VisionAskTest {
     }
 
     @Test
+    fun `object asks use the object prompt, a high-detail image, and read the detail`() {
+        var seenBody = ""
+        val ask = VisionAsk(AiConfig(apiKey = "k")) { _, _, body ->
+            seenBody = body
+            200 to chat("""{"object":"Soup can","detail":"Low sodium","answer":"A can of tomato soup, low sodium."}""")
+        }
+        val r = ask.describeTap(byteArrayOf(1), pink, AskKind.OBJECT)
+        val body = JSONObject(seenBody)
+        val messages = body.getJSONArray("messages")
+        assertEquals(VisionAsk.OBJECT_PROMPT, messages.getJSONObject(0).getString("content"))
+        val user = messages.getJSONObject(1).getJSONArray("content")
+        assertTrue(!user.getJSONObject(0).getString("text").contains("#FFBAFF"))
+        assertEquals("high", user.getJSONObject(1).getJSONObject("image_url").getString("detail"))
+        assertEquals("Soup can", r.obj)
+        assertEquals("Low sodium", r.detail)
+        assertNull(r.color)
+        assertEquals("A can of tomato soup, low sodium.", r.answer)
+    }
+
+    @Test
+    fun `colour asks keep the low-detail image`() {
+        val body = JSONObject(VisionAsk(AiConfig(apiKey = "k")).requestBody(byteArrayOf(1), pink))
+        val user = body.getJSONArray("messages").getJSONObject(1).getJSONArray("content")
+        assertEquals("low", user.getJSONObject(1).getJSONObject("image_url").getString("detail"))
+    }
+
+    @Test
     fun `no key means no request`() {
         val ask = VisionAsk(AiConfig(apiKey = "")) { _, _, _ -> error("must not be called") }
         assertThrows(AskException::class.java) { ask.describeTap(byteArrayOf(), pink) }

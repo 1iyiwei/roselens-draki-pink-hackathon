@@ -18,8 +18,23 @@ data class AiConfig(
     val enabled: Boolean get() = apiKey.isNotBlank()
 }
 
-/** What the model says about the tapped spot. [answer] is always present. */
-data class AskResult(val color: String?, val family: String?, val obj: String?, val answer: String)
+/** What a tap asks: the colour at the spot, or what the object there is. */
+enum class AskKind(val label: String) {
+    COLOR("Color"),
+    OBJECT("Object"),
+}
+
+/**
+ * What the model says about the tapped spot. [answer] is always present. Colour asks
+ * fill [color] and [family]; object asks fill [detail] (readable text, purpose).
+ */
+data class AskResult(
+    val color: String?,
+    val family: String?,
+    val obj: String?,
+    val answer: String,
+    val detail: String? = null,
+)
 
 class AskException(message: String) : Exception(message)
 
@@ -55,24 +70,25 @@ class UrlTransport(private val timeoutMillis: Int = 20_000) : HttpTransport {
  */
 class VisionAsk(private val config: AiConfig, private val transport: HttpTransport = UrlTransport()) {
 
-    fun describeTap(jpeg: ByteArray, sampled: Rgb): AskResult {
+    fun describeTap(jpeg: ByteArray, sampled: Rgb, kind: AskKind = AskKind.COLOR): AskResult {
         if (!config.enabled) throw AskException("No API key")
         val (code, body) = transport.post(
             config.baseUrl.trimEnd('/') + "/chat/completions",
             mapOf("Authorization" to "Bearer ${config.apiKey}", "Content-Type" to "application/json"),
-            requestBody(jpeg, sampled),
+            requestBody(jpeg, sampled, kind),
         )
         if (code !in 200..299) throw AskException(errorMessage(code, body))
         return parseResponse(body)
     }
 
-    fun requestBody(jpeg: ByteArray, sampled: Rgb): String {
+    fun requestBody(jpeg: ByteArray, sampled: Rgb, kind: AskKind = AskKind.COLOR): String {
         val dataUrl = "data:image/jpeg;base64," + Base64.getEncoder().encodeToString(jpeg)
         val user = JSONArray()
-            .put(JSONObject().put("type", "text").put("text", userPrompt(sampled)))
+            .put(JSONObject().put("type", "text").put("text", userPrompt(sampled, kind)))
             .put(
                 JSONObject().put("type", "image_url")
-                    .put("image_url", JSONObject().put("url", dataUrl).put("detail", "low")),
+                    // Object asks may need to read small text, so they get the full image.
+                    .put("image_url", JSONObject().put("url", dataUrl).put("detail", if (kind == AskKind.OBJECT) "high" else "low")),
             )
         return JSONObject()
             .put("model", config.model)
@@ -80,7 +96,7 @@ class VisionAsk(private val config: AiConfig, private val transport: HttpTranspo
             .put(
                 "messages",
                 JSONArray()
-                    .put(JSONObject().put("role", "system").put("content", SYSTEM_PROMPT))
+                    .put(JSONObject().put("role", "system").put("content", systemPrompt(kind)))
                     .put(JSONObject().put("role", "user").put("content", user)),
             )
             .toString()
@@ -100,7 +116,22 @@ class VisionAsk(private val config: AiConfig, private val transport: HttpTranspo
             Never mention the ring or the marker in the answer.
         """.trimIndent()
 
-        fun userPrompt(sampled: Rgb): String {
+        val OBJECT_PROMPT = """
+            You help people with low or blurry vision (for example myopia or presbyopia) identify
+            things in their phone camera view. The user tapped one spot. In the image it is the
+            center of a thin black-and-white ring; the ring is a marker, not part of the scene.
+            Name the object inside the ring as specifically as you can (brand, kind, or what it
+            shows), and give the single most useful detail: short readable text on it, or what it
+            is for. Do not guess text you cannot read.
+            Reply with JSON only: {"object": short noun phrase, "detail": under 15 words or empty,
+            "answer": one sentence under 20 words, for example "A can of black beans, low sodium."}
+            Never mention the ring or the marker in the answer.
+        """.trimIndent()
+
+        fun systemPrompt(kind: AskKind) = if (kind == AskKind.OBJECT) OBJECT_PROMPT else SYSTEM_PROMPT
+
+        fun userPrompt(sampled: Rgb, kind: AskKind = AskKind.COLOR): String {
+            if (kind == AskKind.OBJECT) return "What is the object inside the ring?"
             val near = ColorNames.nearest(sampled)
             return "The camera's average pixel color inside the ring is ${ColorNames.hex(sampled)} " +
                 "(nearest basic name: ${near.name}). Treat it as evidence; lighting may shift it."
@@ -129,7 +160,7 @@ class VisionAsk(private val config: AiConfig, private val transport: HttpTranspo
             val obj = field("object")
             val answer = field("answer")
                 ?: listOfNotNull(color, obj).joinToString(": ").ifEmpty { content }
-            return AskResult(color, field("family"), obj, answer)
+            return AskResult(color, field("family"), obj, answer, field("detail"))
         }
 
         fun errorMessage(code: Int, body: String): String {

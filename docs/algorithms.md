@@ -266,6 +266,20 @@ Tapping bare camera image names the colour there, in two steps:
 The crop is always the unfiltered frame, so the answer describes the real colour
 whatever view (Simulate, Correct, Compare) is on screen.
 
+**Object mode.** The Color / Object switch under the RoséLens badge changes what a tap
+asks. In Object mode the request uses a prompt aimed at low or blurry vision: name the
+object as specifically as possible and give one useful detail, such as short text that
+can be read on it (and never guess text that cannot be read). There is no offline
+answer, so the card waits for the model. The crop is sent at native resolution (about
+650 px from a 1080p frame) with `detail: high` so small print survives; this makes
+object asks slower than colour asks (about 3–4 s against about 2 s on a phone on Wi-Fi).
+Picking a focus condition alone switches taps to Object; picking a colour condition
+alone switches them back to Color.
+
+**Voice.** Answers are read aloud with the phone's built-in text-to-speech (offline, no
+API). The Voice / Mute switch turns it off; a new tap or dismissing the card stops
+speech in progress.
+
 Setup: add to `local.properties` (not committed)
 
 ```

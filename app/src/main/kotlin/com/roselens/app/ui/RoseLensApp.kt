@@ -54,7 +54,9 @@ import com.roselens.app.BuildConfig
 import com.roselens.app.capture.CaptureController
 import com.roselens.app.capture.TapRequest
 import com.roselens.app.capture.TapSample
+import androidx.compose.ui.graphics.Color
 import com.roselens.core.AiConfig
+import com.roselens.core.AskKind
 import com.roselens.core.ColorNames
 import com.roselens.core.VisionAsk
 import java.util.concurrent.Executors
@@ -108,6 +110,11 @@ private fun CameraScreen() {
     val aiEnabled = BuildConfig.AI_API_KEY.isNotBlank()
     val askExecutor = remember { Executors.newSingleThreadExecutor() }
     DisposableEffect(askExecutor) { onDispose { askExecutor.shutdownNow() } }
+    // Held as state objects so the long-lived capture listener reads the current value.
+    val askKind = rememberSaveable { mutableStateOf(AskKind.COLOR) }
+    val speakAnswers = rememberSaveable { mutableStateOf(true) }
+    val speaker = remember { Speaker(context) }
+    DisposableEffect(speaker) { onDispose { speaker.release() } }
 
     // Capture callbacks arrive on the capture thread; hop to main before touching state.
     val controller = remember {
@@ -141,10 +148,11 @@ private fun CameraScreen() {
                     }
                     askExecutor.execute {
                         val t0 = System.nanoTime()
-                        val result = runCatching { vision.describeTap(sample.jpeg, sample.color) }
+                        val result = runCatching { vision.describeTap(sample.jpeg, sample.color, sample.kind) }
                         Log.d("RoseLens", "vision ask ${(System.nanoTime() - t0) / 1_000_000} ms, ${sample.jpeg.size} bytes: $result")
                         main.post {
                             val current = ask.value?.takeIf { it.id == sample.id } ?: return@post
+                            result.onSuccess { if (speakAnswers.value) speaker.say(it.answer) }
                             ask.value = result.fold(
                                 { current.copy(thinking = false, result = it) },
                                 { current.copy(thinking = false, error = it.message ?: "AI request failed") },
@@ -183,6 +191,13 @@ private fun CameraScreen() {
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(viewState.deficiency, viewState.focus) {
+        when {
+            viewState.focus != null && viewState.deficiency == null -> askKind.value = AskKind.OBJECT
+            viewState.deficiency != null && viewState.focus == null -> askKind.value = AskKind.COLOR
+        }
     }
 
     val recording = recordingStart.value != null
@@ -255,9 +270,11 @@ private fun CameraScreen() {
                     .pointerInput(Unit) {
                         detectTapGestures { pos ->
                             val id = nextAskId.incrementAndGet()
-                            ask.value = AskUi(id, pos.x, pos.y)
+                            val kind = askKind.value
+                            speaker.stop()
+                            ask.value = AskUi(id, kind, pos.x, pos.y)
                             controller.requestSample(
-                                TapRequest(id, pos.x, pos.y, size.width, size.height),
+                                TapRequest(id, pos.x, pos.y, size.width, size.height, kind),
                             )
                         }
                     },
@@ -278,21 +295,39 @@ private fun CameraScreen() {
                     )
                 }
 
-                Surface(
+                Column(
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .statusBarsPadding()
                         .padding(16.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    border = BorderStroke(2.dp, Plum),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        border = BorderStroke(2.dp, Plum),
+                    ) {
+                        Text(
+                            text = "RoséLens",
+                            color = Plum,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        )
+                    }
+                    // What a tap on the camera asks, and whether the answer is spoken.
                     Text(
-                        text = "RoséLens",
-                        color = Plum,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                        text = "Tap to name",
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelLarge,
                     )
+                    SegmentedToggle(AskKind.entries, askKind.value, { it.label }) {
+                        askKind.value = it
+                        ask.value = null
+                    }
+                    SegmentedToggle(listOf(true, false), speakAnswers.value, { if (it) "Voice" else "Mute" }) {
+                        speakAnswers.value = it
+                        if (!it) speaker.stop()
+                    }
                 }
 
                 Column(
@@ -305,7 +340,12 @@ private fun CameraScreen() {
                 ) {
                     if (recording) RecordingBadge(CaptureNaming.formatElapsed(elapsedMillis))
                     toast.value?.let { ToastPill(it) }
-                    ask.value?.let { AskCard(it, aiEnabled, onDismiss = { ask.value = null }) }
+                    ask.value?.let {
+                        AskCard(it, aiEnabled, onDismiss = {
+                            speaker.stop()
+                            ask.value = null
+                        })
+                    }
                 }
 
                 val landscape = viewSize.width > viewSize.height

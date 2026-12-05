@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
+import com.roselens.core.AskKind
 import com.roselens.core.ColorNames
 import com.roselens.core.Rgb
 import com.roselens.core.ViewMapping
@@ -13,10 +14,17 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** A tap on the preview, in view pixels, waiting for the next camera frame. */
-data class TapRequest(val id: Long, val x: Float, val y: Float, val viewW: Int, val viewH: Int)
+data class TapRequest(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val viewW: Int,
+    val viewH: Int,
+    val kind: AskKind = AskKind.COLOR,
+)
 
 /** What the tapped spot looks like in the unfiltered frame, plus a marked crop for the model. */
-class TapSample(val id: Long, val color: Rgb, val jpeg: ByteArray)
+class TapSample(val id: Long, val color: Rgb, val jpeg: ByteArray, val kind: AskKind)
 
 /**
  * Reads the camera frame (before any vision filter) at a tap: the average colour of a
@@ -25,7 +33,9 @@ class TapSample(val id: Long, val color: Rgb, val jpeg: ByteArray)
 object TapSampler {
     /** Crop side as a fraction of the frame's short edge: enough context to name the object. */
     private const val CROP_FRACTION = 0.6
-    private const val MODEL_SIZE = 512
+    /** Colour asks need little resolution; object asks may need to read small print. */
+    private const val COLOR_MODEL_SIZE = 512
+    private const val OBJECT_MODEL_SIZE = 1024
     private const val PATCH_FRACTION = 0.012
 
     fun sample(frame: Bitmap, rotationDegrees: Int, req: TapRequest): TapSample {
@@ -61,7 +71,8 @@ object TapSampler {
             val side = (min(w, h) * CROP_FRACTION).roundToInt()
             val x0 = (cx - side / 2).coerceIn(0, w - side)
             val y0 = (cy - side / 2).coerceIn(0, h - side)
-            val scale = MODEL_SIZE.toFloat() / side
+            val modelSize = if (req.kind == AskKind.OBJECT) OBJECT_MODEL_SIZE else COLOR_MODEL_SIZE
+            val scale = min(1f, modelSize.toFloat() / side)
             val crop = Bitmap.createBitmap(
                 upright, x0, y0, side, side, Matrix().apply { postScale(scale, scale) }, true,
             ).copy(Bitmap.Config.ARGB_8888, true)
@@ -69,7 +80,7 @@ object TapSampler {
                 drawMarker(crop, (cx - x0) * scale, (cy - y0) * scale)
                 val out = ByteArrayOutputStream()
                 check(crop.compress(Bitmap.CompressFormat.JPEG, 85, out)) { "JPEG encode failed" }
-                return TapSample(req.id, color, out.toByteArray())
+                return TapSample(req.id, color, out.toByteArray(), req.kind)
             } finally {
                 crop.recycle()
             }

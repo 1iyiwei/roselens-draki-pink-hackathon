@@ -47,7 +47,7 @@ fun CaptureBar(
     val panelButton = @Composable { PanelButton(panelVisible, onTogglePanel) }
     val toggle = @Composable {
         // Locked while recording: switching to Photo mid-clip would orphan the recording.
-        ModeToggle(captureMode, enabled = !recording, onModeChange)
+        SegmentedToggle(CaptureMode.entries, captureMode, { it.label }, enabled = !recording, onModeChange)
     }
     val shutter = @Composable { Shutter(captureMode, recording, onShutter) }
 
@@ -92,11 +92,14 @@ private fun PanelButton(panelVisible: Boolean, onToggle: () -> Unit) {
     }
 }
 
+/** Pill with one selectable segment per option, in the brand style. */
 @Composable
-private fun ModeToggle(
-    selected: CaptureMode,
-    enabled: Boolean,
-    onChange: (CaptureMode) -> Unit,
+fun <T> SegmentedToggle(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    enabled: Boolean = true,
+    onChange: (T) -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
@@ -104,10 +107,10 @@ private fun ModeToggle(
         border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
     ) {
         Row(modifier = Modifier.padding(4.dp)) {
-            CaptureMode.entries.forEach { m ->
+            options.forEach { m ->
                 val isSelected = m == selected
                 Text(
-                    text = m.label,
+                    text = label(m),
                     color = Plum.copy(alpha = if (enabled || isSelected) 1f else 0.45f),
                     style = MaterialTheme.typography.labelLarge,
                     modifier = Modifier

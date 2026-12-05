@@ -24,16 +24,19 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.roselens.core.AskKind
 import com.roselens.core.AskResult
 import com.roselens.core.NamedColor
 import com.roselens.core.Rgb
 
 /**
- * One "what colour is this?" question. [color] and [local] arrive from the next camera
- * frame (instant, offline); [answer] from the vision model a moment later.
+ * One tap question, "what colour is this?" or "what is this?". [color] and [local]
+ * arrive from the next camera frame (instant, offline); [result] from the vision model
+ * a moment later.
  */
 data class AskUi(
     val id: Long,
+    val kind: AskKind,
     val x: Float,
     val y: Float,
     val color: Rgb? = null,
@@ -68,26 +71,34 @@ fun AskCard(ask: AskUi, aiEnabled: Boolean, onDismiss: () -> Unit, modifier: Mod
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val swatch = ask.color?.let { Color(it.r.toFloat(), it.g.toFloat(), it.b.toFloat()) }
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(swatch ?: Color.Transparent, RoundedCornerShape(10.dp))
-                    .border(2.dp, Plum, RoundedCornerShape(10.dp)),
-            )
+            val isObject = ask.kind == AskKind.OBJECT
+            if (!isObject) {
+                val swatch = ask.color?.let { Color(it.r.toFloat(), it.g.toFloat(), it.b.toFloat()) }
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(swatch ?: Color.Transparent, RoundedCornerShape(10.dp))
+                        .border(2.dp, Plum, RoundedCornerShape(10.dp)),
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                // The model corrects for lighting, so its name leads once it arrives; the
-                // raw camera reading stays as a footnote.
+                // Colour: the model corrects for lighting, so its name leads once it
+                // arrives and the raw camera reading stays as a footnote.
+                // Object: there is no offline answer, so the card waits for the model.
+                val title = if (isObject) {
+                    ask.result?.obj ?: "What is this?"
+                } else {
+                    ask.result?.color ?: ask.local?.label ?: "Reading color…"
+                }
                 Text(
-                    text = ask.result?.color?.replaceFirstChar { it.uppercase() }
-                        ?: ask.local?.label ?: "Reading color…",
+                    text = title.replaceFirstChar { it.uppercase() },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 val detail = when {
                     ask.result != null -> ask.result.answer
                     ask.error != null -> ask.error
-                    ask.thinking -> "Asking AI…"
+                    ask.thinking || (isObject && aiEnabled) -> "Asking AI…"
                     !aiEnabled -> "AI off: set ai.apiKey in local.properties"
                     else -> null
                 }
@@ -98,7 +109,7 @@ fun AskCard(ask: AskUi, aiEnabled: Boolean, onDismiss: () -> Unit, modifier: Mod
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
-                if (ask.result?.color != null && ask.local != null) {
+                if (!isObject && ask.result?.color != null && ask.local != null) {
                     Text(
                         text = "Camera pixel: ${ask.local.label}",
                         style = MaterialTheme.typography.bodySmall,
