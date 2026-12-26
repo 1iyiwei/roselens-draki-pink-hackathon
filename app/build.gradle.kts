@@ -35,8 +35,8 @@ android {
         // RuntimeShader (AGSL) and View.setRenderEffect need Android 13 / 12.
         minSdk = 33
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "AI_BASE_URL", quoted(aiSetting("ai.baseUrl", "AI_BASE_URL", "https://api.openai.com/v1")))
