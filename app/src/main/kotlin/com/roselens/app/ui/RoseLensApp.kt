@@ -51,6 +51,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.roselens.app.BuildConfig
+import com.roselens.app.PreferenceStore
 import com.roselens.app.capture.CaptureController
 import com.roselens.app.capture.TapRequest
 import com.roselens.app.capture.TapSample
@@ -64,7 +65,7 @@ import java.util.concurrent.atomic.AtomicLong
 import com.roselens.app.render.VisionShader
 import com.roselens.core.CaptureNaming
 import com.roselens.core.ViewMode
-import com.roselens.core.ViewState
+import com.roselens.core.ViewPreferences
 import kotlinx.coroutines.delay
 
 @Composable
@@ -92,7 +93,9 @@ fun RoseLensApp() {
 @Composable
 private fun CameraScreen() {
     val context = LocalContext.current
-    var viewState by remember { mutableStateOf(ViewState()) }
+    val store = remember { PreferenceStore(context) }
+    val saved = remember { store.load() }
+    var viewState by remember { mutableStateOf(saved.state) }
     var viewSize by remember { mutableStateOf(IntSize.Zero) }
 
     var captureMode by rememberSaveable { mutableStateOf(CaptureMode.PHOTO) }
@@ -117,7 +120,7 @@ private fun CameraScreen() {
     DisposableEffect(askExecutor) { onDispose { askExecutor.shutdownNow() } }
     // Held as state objects so the long-lived capture listener reads the current value.
     val askKind = rememberSaveable { mutableStateOf(AskKind.COLOR) }
-    val speakAnswers = rememberSaveable { mutableStateOf(true) }
+    val speakAnswers = rememberSaveable { mutableStateOf(saved.speakAnswers) }
     val speaker = remember { Speaker(context) }
     DisposableEffect(speaker) { onDispose { speaker.release() } }
 
@@ -204,6 +207,12 @@ private fun CameraScreen() {
             viewState.focus != null && viewState.deficiency == null -> askKind.value = AskKind.OBJECT
             viewState.deficiency != null && viewState.focus == null -> askKind.value = AskKind.COLOR
         }
+    }
+
+    // Remember the settings. The short wait means a slider drag is saved once, not per step.
+    LaunchedEffect(viewState, speakAnswers.value) {
+        delay(300)
+        store.save(ViewPreferences(viewState, speakAnswers.value))
     }
 
     val recording = recordingStart.value != null

@@ -66,7 +66,9 @@ Only `ai.apiKey` is required; the other two are the defaults. Any OpenAI-compati
 endpoint works. If `ai.apiKey` is missing, the build uses the `OPENAI_API_KEY`
 environment variable instead. Rebuild and reinstall after changing these.
 
-The key is compiled into the APK, so do not share an APK built with your own key. When
+AI naming is for debug builds only. The key is compiled into the debug APK, so do not
+share one built with your own key. Release builds never contain a key and do not ask for
+internet access, so they always name colours offline. When
 the app has no key or no internet connection, it hides the Color / Object switch and
 names colours offline only.
 
@@ -81,6 +83,9 @@ names colours offline only.
   *Pictures/RoseLens* or *Movies/RoseLens*.
 - **Tap to name** (top left): tap anywhere on the camera image. *Color* or *Object*
   picks the question; *Voice* or *Mute* turns spoken answers on or off.
+- The chosen conditions, all slider values, the divider position and *Voice* / *Mute* are
+  remembered between launches. The app always opens in *Normal*. *Reset adjustments*
+  returns the correction sliders to their defaults.
 - **Hide** collapses the panel to show more of the camera view.
 
 ## Tests
