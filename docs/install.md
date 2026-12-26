@@ -8,7 +8,7 @@ app store; build it from source and install it on your phone over USB.
 - **A phone with Android 13 or later** (API 33). The vision filters use AGSL runtime
   shaders, which older versions do not have. An emulator starts, but its camera is a
   synthetic scene, so a real phone is much more useful.
-- **JDK 17** and the **Android SDK** with platform 35. Installing
+- **JDK 17** and the **Android SDK** with platform 36. Installing
   [Android Studio](https://developer.android.com/studio) gives you both. The Gradle
   wrapper in the repository downloads the right Gradle version (8.14) on first run.
 - **`adb`** (part of the SDK's platform tools) on your `PATH` for command-line installs.
@@ -105,7 +105,7 @@ commands.
 - **`adb devices` shows `unauthorized`:** unlock the phone and accept the USB debugging
   prompt; if it does not appear, unplug and replug the cable.
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`:** an APK signed with a different key is
-  installed. Remove it with `adb uninstall com.roselens.app`, then install again.
+  installed. Remove it with `adb uninstall com.dragoniac.roselens`, then install again.
 - **Black camera view:** another app may be holding the camera; close it and reopen
   RoséLens.
 - **"The AI service rejected the API key"** or **"out of credit"** on a tap: check the

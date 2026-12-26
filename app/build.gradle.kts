@@ -18,13 +18,15 @@ plugins {
 
 android {
     namespace = "com.roselens.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.roselens.app"
+        // The public ID on Google Play, permanent once published. The code's own package
+        // (namespace above) is internal and does not need to match.
+        applicationId = "com.dragoniac.roselens"
         // RuntimeShader (AGSL) and View.setRenderEffect need Android 13 / 12.
         minSdk = 33
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 1
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
