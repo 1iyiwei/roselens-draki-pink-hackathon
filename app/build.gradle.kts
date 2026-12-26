@@ -77,6 +77,31 @@ android {
     }
 }
 
+/** Copies the published privacy policy into the app's assets, so there is one text to maintain. */
+abstract class BundlePrivacyPolicy : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val policy: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val html = policy.get().asFile.readText()
+        // Left in the page as a reminder until a real address is filled in.
+        check("CONTACT_EMAIL" !in html) { "Replace CONTACT_EMAIL in ${policy.get().asFile}" }
+        outputDir.get().file("privacy.html").asFile.writeText(html)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<BundlePrivacyPolicy>("bundle${variant.name.replaceFirstChar(Char::uppercase)}PrivacyPolicy") {
+        policy.set(rootProject.layout.projectDirectory.file("docs/play-store/roselens-privacy.html"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, BundlePrivacyPolicy::outputDir)
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)

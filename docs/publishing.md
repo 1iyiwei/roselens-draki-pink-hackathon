@@ -27,9 +27,12 @@ Use a full path; `~` is not expanded.
 
 ## 2. Publish the privacy policy
 
-Replace `CONTACT_EMAIL` (it appears twice) in [play-store/roselens-privacy.html](play-store/roselens-privacy.html) and upload the
-file to `https://www.dragoniac.com/roselens-privacy.html`. The app links to that address, so if you
-use another, change `PRIVACY_URL` in `About.kt` to match.
+Upload [play-store/roselens-privacy.html](play-store/roselens-privacy.html) to
+`https://www.dragoniac.com/roselens-privacy.html`, the address given in Play Console.
+
+The build copies the same file into the app, where *About & privacy* shows it without needing a
+connection. After editing it, update its effective date, upload it again, and release an app update
+so the two match.
 
 ## 3. Build the bundle
 
