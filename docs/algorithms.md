@@ -162,7 +162,7 @@ Run it with the phone attached:
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -e class com.roselens.app.ShaderRenderingTest \
-  com.roselens.app.test/androidx.test.runner.AndroidJUnitRunner
+  com.dragoniac.roselens.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 (`am instrument` is used rather than `connectedAndroidTest` because Gradle uninstalls the
@@ -293,8 +293,9 @@ with neither, only the offline name is shown. The same happens while the phone h
 working internet connection (`rememberOnline`, from Android's connectivity callbacks):
 the Color / Object switch is hidden, taps name colours offline, and Voice speaks that
 name. The key is compiled into the debug APK, so
-do not share builds made with a real key. Debug builds save the last image sent to the
-model as `cache/last_ask.jpg` (`adb exec-out run-as com.roselens.app cat cache/last_ask.jpg`).
+do not share debug builds made with a real key. Release builds always have an empty key
+and no internet permission, so they name colours offline only. Debug builds save the last image sent to the
+model as `cache/last_ask.jpg` (`adb exec-out run-as com.dragoniac.roselens cat cache/last_ask.jpg`).
 
 ## Capture
 

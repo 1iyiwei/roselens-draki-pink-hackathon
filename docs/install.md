@@ -2,13 +2,14 @@
 
 RoséLens is a native Android app (Kotlin, Jetpack Compose, CameraX). It is not on an
 app store; build it from source and install it on your phone over USB.
+To prepare a store release, see [publishing](publishing.md).
 
 ## What you need
 
 - **A phone with Android 13 or later** (API 33). The vision filters use AGSL runtime
   shaders, which older versions do not have. An emulator starts, but its camera is a
   synthetic scene, so a real phone is much more useful.
-- **JDK 17** and the **Android SDK** with platform 35. Installing
+- **JDK 17** and the **Android SDK** with platform 36. Installing
   [Android Studio](https://developer.android.com/studio) gives you both. The Gradle
   wrapper in the repository downloads the right Gradle version (8.14) on first run.
 - **`adb`** (part of the SDK's platform tools) on your `PATH` for command-line installs.
@@ -66,7 +67,9 @@ Only `ai.apiKey` is required; the other two are the defaults. Any OpenAI-compati
 endpoint works. If `ai.apiKey` is missing, the build uses the `OPENAI_API_KEY`
 environment variable instead. Rebuild and reinstall after changing these.
 
-The key is compiled into the APK, so do not share an APK built with your own key. When
+AI naming is for debug builds only. The key is compiled into the debug APK, so do not
+share one built with your own key. Release builds never contain a key and do not ask for
+internet access, so they always name colours offline. When
 the app has no key or no internet connection, it hides the Color / Object switch and
 names colours offline only.
 
@@ -81,6 +84,9 @@ names colours offline only.
   *Pictures/RoseLens* or *Movies/RoseLens*.
 - **Tap to name** (top left): tap anywhere on the camera image. *Color* or *Object*
   picks the question; *Voice* or *Mute* turns spoken answers on or off.
+- The chosen conditions, all slider values, the divider position and *Voice* / *Mute* are
+  remembered between launches. The app always opens in *Normal*. *Reset adjustments*
+  returns the correction sliders to their defaults.
 - **Hide** collapses the panel to show more of the camera view.
 
 ## Tests
@@ -100,7 +106,7 @@ commands.
 - **`adb devices` shows `unauthorized`:** unlock the phone and accept the USB debugging
   prompt; if it does not appear, unplug and replug the cable.
 - **`INSTALL_FAILED_UPDATE_INCOMPATIBLE`:** an APK signed with a different key is
-  installed. Remove it with `adb uninstall com.roselens.app`, then install again.
+  installed. Remove it with `adb uninstall com.dragoniac.roselens`, then install again.
 - **Black camera view:** another app may be holding the camera; close it and reopen
   RoséLens.
 - **"The AI service rejected the API key"** or **"out of credit"** on a tap: check the

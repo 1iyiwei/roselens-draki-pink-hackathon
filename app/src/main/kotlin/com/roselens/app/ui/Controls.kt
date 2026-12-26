@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -30,6 +31,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -234,7 +236,15 @@ fun ControlPanel(
                     range = CorrectionSettings.SATURATION_RANGE,
                     onValue = { onChange(state.copy(settings = state.settings.copy(saturation = it))) },
                 )
+                // Adjustments are remembered between launches, so there must be a way back.
+                TextButton(
+                    onClick = { onChange(state.copy(settings = CorrectionSettings.DEFAULT)) },
+                    enabled = state.settings != CorrectionSettings.DEFAULT,
+                    colors = ButtonDefaults.textButtonColors(contentColor = Plum),
+                ) { Text("Reset adjustments") }
             }
+
+            AboutButton()
         }
     }
 }

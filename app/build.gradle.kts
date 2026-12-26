@@ -10,6 +10,14 @@ fun aiSetting(key: String, env: String, default: String) =
     localProps.getProperty(key) ?: System.getenv(env) ?: default
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// Upload key for Google Play, described by keystore.properties (never committed; see
+// docs/publishing.md). Without that file, release builds still work but are unsigned.
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun keystoreSetting(key: String): String =
+    requireNotNull(keystoreProps.getProperty(key)?.takeIf { it.isNotBlank() }) { "keystore.properties has no $key" }
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -18,15 +26,17 @@ plugins {
 
 android {
     namespace = "com.roselens.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.roselens.app"
+        // The public ID on Google Play, permanent once published. The code's own package
+        // (namespace above) is internal and does not need to match.
+        applicationId = "com.dragoniac.roselens"
         // RuntimeShader (AGSL) and View.setRenderEffect need Android 13 / 12.
         minSdk = 33
-        targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        targetSdk = 36
+        versionCode = 2
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("String", "AI_BASE_URL", quoted(aiSetting("ai.baseUrl", "AI_BASE_URL", "https://api.openai.com/v1")))
@@ -34,8 +44,24 @@ android {
         buildConfigField("String", "AI_MODEL", quoted(aiSetting("ai.model", "AI_MODEL", "gpt-4.1-mini")))
     }
 
+    signingConfigs {
+        if (!keystoreProps.isEmpty) {
+            create("upload") {
+                storeFile = file(keystoreSetting("storeFile"))
+                storePassword = keystoreSetting("storePassword")
+                keyAlias = keystoreSetting("keyAlias")
+                // keytool's default PKCS12 format uses one password for both.
+                keyPassword = keystoreProps.getProperty("keyPassword") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
+            // Anything compiled into a published app can be extracted from it, so release
+            // builds never carry a key, whatever local.properties or the shell contains.
+            buildConfigField("String", "AI_API_KEY", quoted(""))
             isMinifyEnabled = false
         }
     }
@@ -49,6 +75,31 @@ android {
         compose = true
         buildConfig = true
     }
+}
+
+/** Copies the published privacy policy into the app's assets, so there is one text to maintain. */
+abstract class BundlePrivacyPolicy : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val policy: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val html = policy.get().asFile.readText()
+        // Left in the page as a reminder until a real address is filled in.
+        check("CONTACT_EMAIL" !in html) { "Replace CONTACT_EMAIL in ${policy.get().asFile}" }
+        outputDir.get().file("privacy.html").asFile.writeText(html)
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val task = tasks.register<BundlePrivacyPolicy>("bundle${variant.name.replaceFirstChar(Char::uppercase)}PrivacyPolicy") {
+        policy.set(rootProject.layout.projectDirectory.file("docs/play-store/roselens-privacy.html"))
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(task, BundlePrivacyPolicy::outputDir)
 }
 
 kotlin {
