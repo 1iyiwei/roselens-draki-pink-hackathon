@@ -10,6 +10,14 @@ fun aiSetting(key: String, env: String, default: String) =
     localProps.getProperty(key) ?: System.getenv(env) ?: default
 fun quoted(s: String) = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
+// Upload key for Google Play, described by keystore.properties (never committed; see
+// docs/publishing.md). Without that file, release builds still work but are unsigned.
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+fun keystoreSetting(key: String): String =
+    requireNotNull(keystoreProps.getProperty(key)?.takeIf { it.isNotBlank() }) { "keystore.properties has no $key" }
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -36,8 +44,21 @@ android {
         buildConfigField("String", "AI_MODEL", quoted(aiSetting("ai.model", "AI_MODEL", "gpt-4.1-mini")))
     }
 
+    signingConfigs {
+        if (!keystoreProps.isEmpty) {
+            create("upload") {
+                storeFile = file(keystoreSetting("storeFile"))
+                storePassword = keystoreSetting("storePassword")
+                keyAlias = keystoreSetting("keyAlias")
+                // keytool's default PKCS12 format uses one password for both.
+                keyPassword = keystoreProps.getProperty("keyPassword") ?: storePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("upload")
             // Anything compiled into a published app can be extracted from it, so release
             // builds never carry a key, whatever local.properties or the shell contains.
             buildConfigField("String", "AI_API_KEY", quoted(""))
