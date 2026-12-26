@@ -19,8 +19,8 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.roselens.app.BuildConfig
 
-/** Must match the page published from docs/play-store/privacy.html. */
-private const val PRIVACY_URL = "https://www.dragoniac.com/roselens/privacy.html"
+/** Must match the page published from docs/play-store/roselens-privacy.html. */
+private const val PRIVACY_URL = "https://www.dragoniac.com/roselens-privacy.html"
 
 /** What happens to the camera image. Also shown before the camera permission is requested. */
 val CAMERA_DISCLOSURE = if (BuildConfig.AI_API_KEY.isBlank()) {

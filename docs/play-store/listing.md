@@ -79,7 +79,7 @@ made; the feature graphic contains the same artwork.
 
 | Form | Suggested answer |
 | --- | --- |
-| Privacy policy | `https://www.dragoniac.com/roselens/privacy.html` |
+| Privacy policy | `https://www.dragoniac.com/roselens-privacy.html` |
 | Ads | No ads |
 | App access | All functionality is available without special access |
 | Data safety: collects or shares required user data types? | No. Data processed only on the phone does not count as collected. |
