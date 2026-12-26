@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -434,6 +435,12 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onBackground,
         )
+        Text(
+            text = CAMERA_DISCLOSURE,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(top = 12.dp).widthIn(max = 480.dp),
+        )
         Button(
             onClick = onRequest,
             modifier = Modifier.padding(top = 16.dp),
@@ -442,5 +449,6 @@ private fun PermissionPrompt(onRequest: () -> Unit) {
         ) {
             Text("Allow camera")
         }
+        AboutButton()
     }
 }

@@ -243,6 +243,8 @@ fun ControlPanel(
                     colors = ButtonDefaults.textButtonColors(contentColor = Plum),
                 ) { Text("Reset adjustments") }
             }
+
+            AboutButton()
         }
     }
 }
