@@ -2,6 +2,7 @@
 
 RoséLens is a native Android app (Kotlin, Jetpack Compose, CameraX). It is not on an
 app store; build it from source and install it on your phone over USB.
+To prepare a store release, see [publishing](publishing.md).
 
 ## What you need
 
