@@ -36,6 +36,9 @@ android {
 
     buildTypes {
         release {
+            // Anything compiled into a published app can be extracted from it, so release
+            // builds never carry a key, whatever local.properties or the shell contains.
+            buildConfigField("String", "AI_API_KEY", quoted(""))
             isMinifyEnabled = false
         }
     }

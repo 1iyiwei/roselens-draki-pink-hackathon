@@ -293,7 +293,8 @@ with neither, only the offline name is shown. The same happens while the phone h
 working internet connection (`rememberOnline`, from Android's connectivity callbacks):
 the Color / Object switch is hidden, taps name colours offline, and Voice speaks that
 name. The key is compiled into the debug APK, so
-do not share builds made with a real key. Debug builds save the last image sent to the
+do not share debug builds made with a real key. Release builds always have an empty key
+and no internet permission, so they name colours offline only. Debug builds save the last image sent to the
 model as `cache/last_ask.jpg` (`adb exec-out run-as com.roselens.app cat cache/last_ask.jpg`).
 
 ## Capture
