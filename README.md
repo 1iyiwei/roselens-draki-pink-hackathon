@@ -1,6 +1,6 @@
-# [Draki Pink Hackathon](https://luma.com/8itaqp8x)
+# RoséLens
 
-RoséLens is a mobile camera app that helps users explore color vision and focus deficiencies through simulations, corrective filters, and intelligent assistance.
+Created at the [Draki Pink Hackathon](https://luma.com/8itaqp8x), RoséLens is a mobile camera app that helps users explore color-vision and focus deficiencies through simulations, corrective filters, and intelligent assistance.
 
 [![Watch the demo](https://img.youtube.com/vi/24eAqdd6sWs/maxresdefault.jpg)](https://youtu.be/24eAqdd6sWs)
 
